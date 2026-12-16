@@ -1,51 +1,108 @@
 name: Build Nikki Concord Direct
 on:
+  push:
+    tags: ['v*-r*', 'r[0-9]*', '[0-9]*-r*']
   workflow_dispatch:
     inputs:
-      arch:
-        description: OpenWrt package architecture
-        type: choice
-        options: [x86_64, aarch64_generic, aarch64_cortex-a53, aarch64_cortex-a72]
-        default: x86_64
-        required: true
       version:
-        description: Package version (increase for upgrades)
+        description: 'r53, 0.1.0-r53 or v0.1.0-r53 (leave empty when running from a tag)'
         type: string
-        default: '0.1.0-r52'
-        required: true
+        required: false
+      arch:
+        description: OpenWrt architecture
+        type: choice
+        options: [x86_64, all, aarch64_generic, aarch64_cortex-a53, aarch64_cortex-a72]
+        default: x86_64
+      publish:
+        description: Publish the packages as GitHub Release assets
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      commit: ${{ steps.resolve.outputs.commit }}
+      cpus: ${{ steps.resolve.outputs.cpus }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: resolve
+        shell: bash
+        env:
+          REQUEST: ${{ inputs.version }}
+          ARCH: ${{ inputs.arch || 'all' }}
+        run: |
+          normalize() {
+            local v=${1#v}
+            if [[ "$v" =~ ^r[0-9]+$ ]]; then v="0.1.0-$v"; fi
+            [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$ ]] || {
+              echo "::error::Expected r53, 0.1.0-r53 or v0.1.0-r53" >&2
+              return 1
+            }
+            echo "$v"
+          }
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version=$(normalize "$GITHUB_REF_NAME")
+            if [[ -n "$REQUEST" ]]; then
+              requested=$(normalize "$REQUEST")
+              [[ "$requested" == "$version" ]] || { echo "::error::Tag and version disagree"; exit 1; }
+            fi
+          else
+            version=$(normalize "$REQUEST")
+          fi
+          tag="v$version"
+          commit=$(git rev-parse 'HEAD^{commit}')
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            pinned=$(git rev-parse "refs/tags/$tag^{commit}")
+            if [[ "$GITHUB_REF_TYPE" == tag && "$pinned" != "$commit" ]]; then
+              echo "::error::Existing canonical tag points to another commit"; exit 1
+            fi
+            commit=$pinned
+          fi
+          case "$ARCH" in
+            all) cpus='["x86_64","aarch64"]' ;;
+            x86_64) cpus='["x86_64"]' ;;
+            aarch64_generic|aarch64_cortex-a53|aarch64_cortex-a72) cpus='["aarch64"]' ;;
+            *) exit 1 ;;
+          esac
+          printf 'version=%s\ntag=%s\ncommit=%s\ncpus=%s\n' "$version" "$tag" "$commit" "$cpus" | tee -a "$GITHUB_OUTPUT"
+
   direct:
-    runs-on: ${{ inputs.arch == 'x86_64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    needs: resolve
+    strategy:
+      fail-fast: false
+      matrix:
+        cpu: ${{ fromJSON(needs.resolve.outputs.cpus) }}
+    runs-on: ${{ matrix.cpu == 'x86_64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 150
     env:
-      ARCH: ${{ inputs.arch }}
-      VERSION: ${{ inputs.version }}
+      ARCH: ${{ inputs.arch || 'all' }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+      CPU: ${{ matrix.cpu }}
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.resolve.outputs.commit }}
           persist-credentials: false
 
-      - name: Check inputs and identify pinned Concord source
+      - name: Identify pinned Concord source
         id: source
         run: |
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$ ]] || exit 1
-          case "$ARCH" in
-            x86_64) cpu=x86_64 ;;
-            aarch64_generic|aarch64_cortex-a53|aarch64_cortex-a72) cpu=aarch64 ;;
-            *) exit 1 ;;
-          esac
-          test "$(uname -m)" = "$cpu"
+          test "$(uname -m)" = "$CPU"
           rev=$(tr -d '[:space:]' < core/upstream-revision)
           [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || exit 1
           echo "rev=$rev" >> "$GITHUB_OUTPUT"
-          echo "CPU=$cpu" >> "$GITHUB_ENV"
           echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v4
@@ -70,19 +127,73 @@ jobs:
             -e JEMALLOC_SYS_WITH_LG_PAGE=12 \
             "rust:${RUST_VERSION}-alpine" sh -eu <<'BUILD'
           apk add --no-cache build-base linux-headers clang clang-dev llvm-dev cmake ninja \
-            perl python3 git bash pkgconf protobuf-dev protoc openssl-dev openssl-libs-static \
+            perl python3 git bash pkgconf protobuf-dev protoc \
             autoconf automake libtool nasm
           export RUSTFLAGS="--remap-path-prefix=/work=/src --remap-path-prefix=/usr/local/cargo=/cargo -C target-feature=+crt-static"
           export CARGO_PROFILE_RELEASE_LTO=thin
           export CARGO_BUILD_JOBS=2
           export CMAKE_BUILD_PARALLEL_LEVEL=2
           export RUSTUP_TOOLCHAIN=$(cd / && rustup show active-toolchain | cut -d " " -f1)
-          export RUSTFLAGS="$RUSTFLAGS -L native=$(dirname "$(g++ -print-file-name=libstdc++.a)") -C link-arg=$(g++ -print-file-name=libstdc++.a)"
+          # A global -L /usr/lib can make rustc bundle Alpine OpenSSL instead
+          # of the libssl.a and libcrypto.a built by boring-sys.
+          cxx_archive=$(g++ -print-file-name=libstdc++.a)
+          test -s "$cxx_archive" || { echo "Missing static libstdc++"; exit 1; }
+          cxx_dir=$(mktemp -d /tmp/concord-cxx.XXXXXX)
+          cp "$cxx_archive" "$cxx_dir/libstdc++.a"
+          export RUSTFLAGS="$RUSTFLAGS -L native=$cxx_dir -C link-arg=$cxx_dir/libstdc++.a"
           # Separate host proc macros from the statically linked musl executable.
           target="$(rustc -vV | sed -n 's/^host: //p')"
           test -n "$target"
+          # Alpine's musl host defaults to static CRT. bindgen needs dlopen in
+          # host build scripts, while OpenWrt must keep the static target CRT.
+          export RUSTC_WRAPPER=/tmp/nikkic-rustc
+          cat > "$RUSTC_WRAPPER" <<'WRAPPER'
+          #!/bin/sh
+          set -eu
+          compiler=$1
+          shift
+          for arg in "$@"; do
+              case "$arg" in
+                  --target|--target=*) exec "$compiler" "$@" ;;
+              esac
+          done
+          exec "$compiler" "$@" -C target-feature=-crt-static
+          WRAPPER
+          chmod 755 "$RUSTC_WRAPPER"
+          clang_so=$(find /usr/lib/llvm*/lib -name 'libclang.so*' | sort | head -n 1)
+          test -n "$clang_so" && test -f "$clang_so" || { echo "Missing libclang.so"; exit 1; }
+          export LIBCLANG_PATH="$(dirname "$clang_so")"
+          export CLANG_SO="$clang_so"
+          # Exercise Cargo's host build script and target binary before the full build.
+          mkdir -p /tmp/clang-check/src
+          cd /tmp/clang-check
+          printf '%s\n' '[package]' 'name="clang-check"' 'version="0.1.0"' 'edition="2021"' > Cargo.toml
+          printf '%s\n' 'fn main() {}' > src/main.rs
+          cat > build.rs <<'RUST'
+          use std::ffi::{CStr, CString, c_char, c_int, c_void};
+          extern "C" {
+              fn dlopen(path: *const c_char, flags: c_int) -> *mut c_void;
+              fn dlerror() -> *const c_char;
+          }
+          fn main() {
+              let name = CString::new(std::env::var("CLANG_SO").unwrap()).unwrap();
+              unsafe {
+                  if dlopen(name.as_ptr(), 2).is_null() {
+                      let err = dlerror();
+                      assert!(!err.is_null(), "dlopen failed without diagnostics");
+                      panic!("libclang load failed: {:?}", CStr::from_ptr(err));
+                  }
+              }
+          }
+          RUST
+          cargo build --offline --target "$target" --release
+          readelf -l "target/$target/release/clang-check" > headers
+          if grep -q INTERP headers; then echo "Expected a static musl target"; exit 1; fi
+          echo "Host libclang load and static target check passed"
+          cd /work
           cargo build --target "$target" --locked --release -p concord-desktop --bin concord --features jemalloc
           cp "target/$target/release/concord" /work/concord-direct
+          echo "Concord linked successfully for $target"
           BUILD
           exe=source/concord-direct
           file "$exe"
@@ -112,39 +223,106 @@ jobs:
         run: |
           zig version
           python3 build-root.py stage --cpu "$CPU" --direct-core --core build/concord.gz
-          for ext in apk ipk; do
-            python3 pack.py stage "dist/luci-app-nikki-concord-${VERSION}_${ARCH}.$ext"
+          if [[ "$CPU" == x86_64 ]]; then
+            arches=(x86_64)
+          elif [[ "$ARCH" == all ]]; then
+            arches=(aarch64_cortex-a53 aarch64_cortex-a72 aarch64_generic)
+          else
+            arches=("$ARCH")
+          fi
+          for arch in "${arches[@]}"; do
+            base="dist/luci-app-nikki-concord-$VERSION"
+            apk="${base}_$arch.apk"
+            if [[ "$arch" == aarch64_cortex-a53 ]]; then apk="$base.apk"; fi
+            python3 pack.py stage "$apk"
+            python3 pack.py stage "${base}_$arch.ipk"
           done
 
-      - name: Verify executable, permissions and SHA256 inside both packages
+      - name: Verify package metadata, Direct binary and integrity
         run: |
           python3 - <<'PY'
-          import hashlib, io, pathlib, tarfile, zlib
+          import hashlib, io, os, pathlib, tarfile, zlib
+          version = os.environ['VERSION']
+          prefix = f'luci-app-nikki-concord-{version}'
           path = 'usr/libexec/nikkic/concord'
           expected = hashlib.sha256(pathlib.Path('source/concord-direct').read_bytes()).hexdigest()
           for pkg in pathlib.Path('dist').iterdir():
+              if pkg.suffix not in ('.apk', '.ipk'):
+                  continue
+              assert pkg.stem.startswith(prefix)
+              arch = pkg.stem[len(prefix):].removeprefix('_') or 'aarch64_cortex-a53'
               if pkg.suffix == '.apk':
                   control = zlib.decompressobj(31)
-                  control.decompress(pkg.read_bytes())
+                  data = control.decompress(pkg.read_bytes())
                   payload = control.unused_data
+                  with tarfile.open(fileobj=io.BytesIO(data)) as meta:
+                      info = meta.extractfile('.PKGINFO').read().decode().splitlines()
+                  assert f'pkgver = {version}' in info and f'arch = {arch}' in info
+                  assert f'provides = luci-app-nikkic={version}' in info
+                  assert 'datahash = ' + hashlib.sha256(payload).hexdigest() in info
               else:
                   with tarfile.open(pkg) as outer:
                       payload = outer.extractfile('./data.tar.gz').read()
+                      with tarfile.open(fileobj=outer.extractfile('./control.tar.gz')) as meta:
+                          info = meta.extractfile('./control').read().decode().splitlines()
+                  assert f'Version: {version}' in info and f'Architecture: {arch}' in info
               with tarfile.open(fileobj=io.BytesIO(payload), mode='r:gz') as archive:
                   files = {m.name.removeprefix('./'): m for m in archive}
                   binary = files[path]
-                  assert binary.isfile() and binary.mode & 0o100
-                  assert path + '.gz' not in files
+                  assert binary.isfile() and binary.mode & 0o100 and path + '.gz' not in files
                   assert hashlib.sha256(archive.extractfile(binary).read()).hexdigest() == expected
                   assert archive.extractfile(files['usr/libexec/nikkic/core-revision']).read().decode().strip() == expected
                   print(pkg, 'Direct OK', expected)
           PY
-          cd dist
-          sha256sum *.apk *.ipk > SHA256SUMS
-
       - uses: actions/upload-artifact@v4
         with:
-          name: nikki-concord-direct-${{ inputs.version }}-${{ inputs.arch }}
+          name: direct-${{ env.VERSION }}-${{ matrix.cpu }}
           path: dist/
           if-no-files-found: error
 
+  release:
+    needs: [resolve, direct]
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: nikki-release-${{ needs.resolve.outputs.tag }}
+      cancel-in-progress: false
+    env:
+      TAG: ${{ needs.resolve.outputs.tag }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+      COMMIT: ${{ needs.resolve.outputs.commit }}
+      ARCH: ${{ inputs.arch || 'all' }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: direct-${{ env.VERSION }}-*
+          path: dist
+          merge-multiple: true
+      - name: Publish individual OpenWrt packages and checksums
+        shell: bash
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          files=(*.apk *.ipk)
+          count=2
+          if [[ "$ARCH" == all ]]; then count=8; fi
+          [[ ${#files[@]} -eq $count ]] || { echo "::error::Incomplete package set"; exit 1; }
+          sums="SHA256SUMS-${VERSION##*-}-all"
+          sha256sum "${files[@]}" > "$sums"
+          sha256sum -c "$sums"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release already exists. Existing assets have been preserved."; exit 1
+          fi
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            actual=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+            [[ "$actual" == "$COMMIT" ]] || { echo "::error::Tag moved"; exit 1; }
+          else
+            gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$COMMIT"
+          fi
+          gh release create "$TAG" --verify-tag --title "Nikki Concord $TAG" \
+            --notes "Nikki Concord Direct · $ARCH · $COMMIT" "${files[@]}" "$sums"
