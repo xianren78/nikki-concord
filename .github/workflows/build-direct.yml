@@ -1,0 +1,146 @@
+name: Build Nikki Concord Direct
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: OpenWrt package architecture
+        type: choice
+        options: [x86_64, aarch64_generic, aarch64_cortex-a53, aarch64_cortex-a72]
+        default: x86_64
+        required: true
+      version:
+        description: Package version (increase for upgrades)
+        type: string
+        default: '0.1.0-r52'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  direct:
+    runs-on: ${{ inputs.arch == 'x86_64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 150
+    env:
+      ARCH: ${{ inputs.arch }}
+      VERSION: ${{ inputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check inputs and identify pinned Concord source
+        id: source
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$ ]] || exit 1
+          case "$ARCH" in
+            x86_64) cpu=x86_64 ;;
+            aarch64_generic|aarch64_cortex-a53|aarch64_cortex-a72) cpu=aarch64 ;;
+            *) exit 1 ;;
+          esac
+          test "$(uname -m)" = "$cpu"
+          rev=$(tr -d '[:space:]' < core/upstream-revision)
+          [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+          echo "CPU=$cpu" >> "$GITHUB_ENV"
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: concord-net/concord
+          ref: ${{ steps.source.outputs.rev }}
+          path: source
+          persist-credentials: false
+
+      - name: Apply OpenWrt patches in order
+        working-directory: source
+        run: |
+          git apply --whitespace=nowarn ../core/concord.patch
+          git apply --whitespace=nowarn ../core/concord-openwrt-controller.patch
+          rust=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml","rb"))["toolchain"]["channel"])')
+          [[ "$rust" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          echo "RUST_VERSION=$rust" >> "$GITHUB_ENV"
+
+      - name: Compile native static musl Concord with jemalloc
+        run: |
+          docker run --rm -i -v "$PWD/source:/work" -w /work \
+            -e JEMALLOC_SYS_WITH_LG_PAGE=12 \
+            "rust:${RUST_VERSION}-alpine" sh -eu <<'BUILD'
+          apk add --no-cache build-base linux-headers clang clang-dev llvm-dev cmake ninja \
+            perl python3 git bash pkgconf protobuf-dev protoc openssl-dev openssl-libs-static \
+            autoconf automake libtool nasm
+          export RUSTFLAGS="--remap-path-prefix=/work=/src --remap-path-prefix=/usr/local/cargo=/cargo -C target-feature=+crt-static"
+          export CARGO_PROFILE_RELEASE_LTO=thin
+          export CARGO_BUILD_JOBS=2
+          export CMAKE_BUILD_PARALLEL_LEVEL=2
+          export RUSTUP_TOOLCHAIN=$(cd / && rustup show active-toolchain | cut -d " " -f1)
+          export RUSTFLAGS="$RUSTFLAGS -L native=$(dirname "$(g++ -print-file-name=libstdc++.a)") -C link-arg=$(g++ -print-file-name=libstdc++.a)"
+          cargo build --locked --release -p concord-desktop --bin concord --features jemalloc
+          BUILD
+          exe=source/target/release/concord
+          file "$exe"
+          readelf -l "$exe" > program-headers.txt
+          if grep -q INTERP program-headers.txt; then echo "Expected static musl"; exit 1; fi
+          mkdir -p build dist
+          gzip -n -9 -c "$exe" > build/concord.gz
+
+      - uses: actions/checkout@v4
+        with:
+          repository: openwrt/luci
+          ref: 3e7785d0204261c3f74d529d00379a98922aec2a
+          path: luci
+          sparse-checkout: modules/luci-base/src
+          persist-credentials: false
+
+      - name: Build po2lmo and install Zig
+        run: |
+          make -C luci/modules/luci-base/src po2lmo
+          cp luci/modules/luci-base/src/po2lmo build/
+          python3 -m venv "$RUNNER_TEMP/zig-env"
+          py="$RUNNER_TEMP/zig-env/bin/python"
+          "$py" -m pip install ziglang==0.14.1
+          "$py" -c 'import pathlib, ziglang; print(pathlib.Path(ziglang.__file__).parent)' >> "$GITHUB_PATH"
+
+      - name: Stage direct executable and create APK and IPK
+        run: |
+          zig version
+          python3 build-root.py stage --cpu "$CPU" --direct-core --core build/concord.gz
+          for ext in apk ipk; do
+            python3 pack.py stage "dist/luci-app-nikki-concord-${VERSION}_${ARCH}.$ext"
+          done
+
+      - name: Verify executable, permissions and SHA256 inside both packages
+        run: |
+          python3 - <<'PY'
+          import hashlib, io, pathlib, tarfile, zlib
+          path = 'usr/libexec/nikkic/concord'
+          expected = hashlib.sha256(pathlib.Path('source/target/release/concord').read_bytes()).hexdigest()
+          for pkg in pathlib.Path('dist').iterdir():
+              if pkg.suffix == '.apk':
+                  control = zlib.decompressobj(31)
+                  control.decompress(pkg.read_bytes())
+                  payload = control.unused_data
+              else:
+                  with tarfile.open(pkg) as outer:
+                      payload = outer.extractfile('./data.tar.gz').read()
+              with tarfile.open(fileobj=io.BytesIO(payload), mode='r:gz') as archive:
+                  files = {m.name.removeprefix('./'): m for m in archive}
+                  binary = files[path]
+                  assert binary.isfile() and binary.mode & 0o100
+                  assert path + '.gz' not in files
+                  assert hashlib.sha256(archive.extractfile(binary).read()).hexdigest() == expected
+                  assert archive.extractfile(files['usr/libexec/nikkic/core-revision']).read().decode().strip() == expected
+                  print(pkg, 'Direct OK', expected)
+          PY
+          cd dist
+          sha256sum *.apk *.ipk > SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nikki-concord-direct-${{ inputs.version }}-${{ inputs.arch }}
+          path: dist/
+          if-no-files-found: error
+
