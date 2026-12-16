@@ -1,8 +1,8 @@
 diff --git a/.agents/architecture.md b/.agents/architecture.md
-index 33856ac6..ebe5087c 100644
+index e367b0c5..691d6bb3 100644
 --- a/.agents/architecture.md
 +++ b/.agents/architecture.md
-@@ -143,8 +143,10 @@ trade-offs against sing-tun's engine goroutine are under "TUN driver scheduling"
+@@ -152,8 +152,10 @@ trade-offs against sing-tun's engine goroutine are under "TUN driver scheduling"
  ## Engine And Control Plane
  
  `concord-engine` owns home, platform, the event hub, `ConnTable`, selections, route counters, options, listeners and
@@ -16,7 +16,7 @@ index 33856ac6..ebe5087c 100644
  shutdown, up to a bound. Every other crate registers its tasks there through `concord_common::Tasks`. A config's
  nodes, resolver and groups get one whose tasks end when that part is dropped or the engine stops; the tunnel and the
 diff --git a/Cargo.lock b/Cargo.lock
-index 8da9df94..61352aec 100644
+index eca7ece5..b7df860e 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -557,7 +557,7 @@ dependencies = [
@@ -28,7 +28,7 @@ index 8da9df94..61352aec 100644
   "cpufeatures 0.3.1",
  ]
  
-@@ -1029,20 +1029,28 @@ dependencies = [
+@@ -1028,20 +1028,28 @@ dependencies = [
   "concord-proto",
   "concord-test-support",
   "futures-util",
@@ -57,7 +57,7 @@ index 8da9df94..61352aec 100644
  ]
  
  [[package]]
-@@ -1667,6 +1675,15 @@ version = "0.4.2"
+@@ -1687,6 +1695,15 @@ version = "0.4.2"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
  
@@ -73,7 +73,7 @@ index 8da9df94..61352aec 100644
  [[package]]
  name = "convert_case"
  version = "0.12.0"
-@@ -2236,6 +2253,7 @@ checksum = "6e634e2e0ebac1ee034020da1ca582e17ffe4e0f5e985823721e168928136dcb"
+@@ -2253,6 +2270,7 @@ checksum = "6e634e2e0ebac1ee034020da1ca582e17ffe4e0f5e985823721e168928136dcb"
  dependencies = [
   "crc32fast",
   "miniz_oxide",
@@ -81,7 +81,7 @@ index 8da9df94..61352aec 100644
  ]
  
  [[package]]
-@@ -2560,7 +2578,7 @@ dependencies = [
+@@ -2577,7 +2595,7 @@ dependencies = [
   "blake2 0.10.6",
   "bytes",
   "chacha20poly1305 0.10.1",
@@ -90,7 +90,7 @@ index 8da9df94..61352aec 100644
   "duplicate",
   "either",
   "eyre",
-@@ -5753,6 +5771,12 @@ dependencies = [
+@@ -5770,6 +5788,12 @@ dependencies = [
   "syn 2.0.119",
  ]
  
@@ -103,7 +103,7 @@ index 8da9df94..61352aec 100644
  [[package]]
  name = "typenum"
  version = "1.20.1"
-@@ -6529,6 +6553,31 @@ dependencies = [
+@@ -6546,6 +6570,31 @@ dependencies = [
   "syn 3.0.9",
  ]
  
@@ -387,7 +387,7 @@ index f9f4adcf..3f64ae94 100644
              .unwrap();
          assert_eq!(control.engine().watchdog_config(), Some(host_want));
 diff --git a/crates/api/src/control/config.rs b/crates/api/src/control/config.rs
-index d54be959..181898a4 100644
+index f8c14b01..76aafce5 100644
 --- a/crates/api/src/control/config.rs
 +++ b/crates/api/src/control/config.rs
 @@ -1,3 +1,4 @@
@@ -606,10 +606,10 @@ index 74601c2e..6ebe3a7a 100644
  
      #[test]
 diff --git a/crates/config/tests/report_levels.rs b/crates/config/tests/report_levels.rs
-index 082a2621..771ffb79 100644
+index 7c5cdf9f..1a2cc5ab 100644
 --- a/crates/config/tests/report_levels.rs
 +++ b/crates/config/tests/report_levels.rs
-@@ -154,8 +154,7 @@ fn a_mitm_rule_that_does_not_apply_is_a_warning() {
+@@ -144,8 +144,7 @@ fn a_mitm_rule_that_does_not_apply_is_a_warning() {
  
  #[test]
  fn what_changes_no_behaviour_is_info() {
@@ -1783,7 +1783,7 @@ index 93829332..7ad6e7bf 100644
              assert!(matches!(patch_params(body, false), Err(Refusal::Invalid)));
          }
 diff --git a/crates/controller/src/routes.rs b/crates/controller/src/routes.rs
-index 6788c1b0..96b99f3b 100644
+index 9cc3d26d..b3f6cb66 100644
 --- a/crates/controller/src/routes.rs
 +++ b/crates/controller/src/routes.rs
 @@ -6,10 +6,10 @@ use concord_api::{Control, ControlService, DelayTarget, Delivery, Origin, Reload
@@ -1930,7 +1930,7 @@ index 6788c1b0..96b99f3b 100644
                  }
                  let targets = self.control.group_targets(name);
                  self.group_delay(&request, targets).await
-@@ -497,7 +441,7 @@ impl Routes {
+@@ -499,7 +443,7 @@ impl Routes {
                  Err(err) => error(StatusCode::SERVICE_UNAVAILABLE, &err.message),
              },
              (&Method::PATCH, []) => self.patch(request).await,
@@ -1939,7 +1939,7 @@ index 6788c1b0..96b99f3b 100644
              (&Method::POST, ["geo"]) => self.update_geo().await,
              _ => method_not_allowed(),
          }
-@@ -528,7 +472,11 @@ impl Routes {
+@@ -530,7 +474,11 @@ impl Routes {
  
      /// `configs.go:405-454`. A host owns the profile, so only a core running on
      /// its own reloads one; mihomo's embedded builds refuse this the same way.
@@ -1952,7 +1952,7 @@ index 6788c1b0..96b99f3b 100644
          if self.control.host_owned() {
              return error(
                  StatusCode::METHOD_NOT_ALLOWED,
-@@ -546,11 +494,16 @@ impl Routes {
+@@ -548,11 +496,16 @@ impl Routes {
              (None, Some(path)) => Reload::Path(path),
              (None, None) => Reload::Started,
          };
@@ -2078,7 +2078,7 @@ index 00000000..89656a04
 +    }
 +}
 diff --git a/crates/controller/tests/routes.rs b/crates/controller/tests/routes.rs
-index d815ab69..4c13e78b 100644
+index 65076902..d7d7ac00 100644
 --- a/crates/controller/tests/routes.rs
 +++ b/crates/controller/tests/routes.rs
 @@ -654,33 +654,29 @@ async fn an_occupied_mixed_port_leaves_the_current_listener_and_config_in_servic
@@ -2155,7 +2155,7 @@ index d815ab69..4c13e78b 100644
  
      let connections = rig.call("GET", "/connections", None).await.json();
 diff --git a/crates/engine/src/engine.rs b/crates/engine/src/engine.rs
-index faa58e95..db6a24db 100644
+index e15832aa..cc1025b4 100644
 --- a/crates/engine/src/engine.rs
 +++ b/crates/engine/src/engine.rs
 @@ -10,7 +10,6 @@ use concord_common::mesh::{MeshClaims, MeshControl};
@@ -2174,7 +2174,7 @@ index faa58e95..db6a24db 100644
  use concord_tunnel::{ConnTable, Tunnel, TunnelStatus};
  use tokio::sync::Mutex as AsyncMutex;
  use tokio_util::sync::{CancellationToken, DropGuard};
-@@ -151,8 +149,15 @@ pub type OnCommitted = Box<dyn FnOnce(Outcome<'_>) + Send>;
+@@ -149,8 +147,15 @@ pub type OnCommitted = Box<dyn FnOnce(Outcome<'_>) + Send>;
  #[derive(Default)]
  struct RuntimeSettings {
      system_dns: Option<Vec<SocketAddr>>,
@@ -2191,7 +2191,7 @@ index faa58e95..db6a24db 100644
  }
  
  pub struct Engine {
-@@ -169,7 +174,7 @@ pub struct Engine {
+@@ -167,7 +172,7 @@ pub struct Engine {
      state: Arc<AsyncMutex<Option<Applied>>>,
      /// Taken after `state`, never the other way round.
      tun: AsyncMutex<TunSlot>,
@@ -2200,7 +2200,7 @@ index faa58e95..db6a24db 100644
      dns_server: AsyncMutex<Option<DnsServer>>,
      faults: Faults,
      warnings: ArcSwap<ConfigWarnings>,
-@@ -536,6 +541,31 @@ impl Engine {
+@@ -535,6 +540,31 @@ impl Engine {
          request: SetupRequest,
          host_credential: Option<String>,
          on_committed: Option<OnCommitted>,
@@ -2232,7 +2232,7 @@ index faa58e95..db6a24db 100644
      ) -> Result<Vec<crate::views::WarningView>, Failure> {
          let (source, read_in) = self.read_source(ticket, request.source).await?;
          let state = self.admitted(ticket).await?;
-@@ -596,6 +626,7 @@ impl Engine {
+@@ -595,6 +625,7 @@ impl Engine {
                      save,
                      host_credential,
                      on_committed,
@@ -2241,7 +2241,7 @@ index faa58e95..db6a24db 100644
                  .await;
              engine.lifecycle_changed();
 diff --git a/crates/engine/src/engine/proxies.rs b/crates/engine/src/engine/proxies.rs
-index dab230d3..550e441b 100644
+index ae8349a6..0af569ac 100644
 --- a/crates/engine/src/engine/proxies.rs
 +++ b/crates/engine/src/engine/proxies.rs
 @@ -46,11 +46,21 @@ impl Engine {
@@ -2268,7 +2268,7 @@ index dab230d3..550e441b 100644
          if after != before {
              let group = group.to_string();
 diff --git a/crates/engine/src/engine/tests.rs b/crates/engine/src/engine/tests.rs
-index d0ebd524..61071706 100644
+index 975e37b4..d85aa952 100644
 --- a/crates/engine/src/engine/tests.rs
 +++ b/crates/engine/src/engine/tests.rs
 @@ -2,7 +2,8 @@ use std::collections::BTreeMap;
@@ -2317,10 +2317,11 @@ index d0ebd524..61071706 100644
      shuts_down_promptly(&engine).await;
  }
  
-@@ -2524,3 +2554,52 @@ async fn inspecting_a_rule_set_names_its_type_and_compiles_nothing() {
-     assert!(!rules.join("ips.mrs").exists());
-     assert!(engine.inspect_rule_set("../ips", "").await.is_err());
+@@ -2653,3 +2683,53 @@ async fn memory_stats_follow_the_live_tun_generation() {
+     drop(slot);
+     engine.shutdown().await;
  }
++
 +
 +#[tokio::test]
 +async fn a_patch_that_cannot_start_tun_leaves_every_requested_change_unapplied() {
@@ -2371,7 +2372,7 @@ index d0ebd524..61071706 100644
 +    engine.shutdown().await;
 +}
 diff --git a/crates/engine/src/engine/tun.rs b/crates/engine/src/engine/tun.rs
-index c7110bd9..be96548a 100644
+index ce57ee13..fc1ebd72 100644
 --- a/crates/engine/src/engine/tun.rs
 +++ b/crates/engine/src/engine/tun.rs
 @@ -4,20 +4,54 @@ use std::sync::Arc;
@@ -2431,16 +2432,16 @@ index c7110bd9..be96548a 100644
  /// Every start registers its receipt before awaiting anything, and every close waits for it.
  #[derive(Default)]
  pub(crate) struct TunSlot {
-@@ -26,7 +60,7 @@ pub(crate) struct TunSlot {
- }
+@@ -31,7 +65,7 @@ impl TunSlot {
+         self.running().then_some(stats)
+     }
  
- impl TunSlot {
 -    fn running(&self) -> bool {
 +    pub(crate) fn running(&self) -> bool {
          self.runner
              .as_ref()
              .is_some_and(|runner| !runner.is_finished())
-@@ -72,8 +106,8 @@ impl Engine {
+@@ -77,8 +111,8 @@ impl Engine {
      /// `listener.ReCreateTun`: a running device with the same settings is left alone,
      /// and a start that failed is tried again by the next call.
      pub(super) async fn reconcile_tun(&self, applied: &Applied) {
@@ -2452,11 +2453,11 @@ index c7110bd9..be96548a 100644
          let same = lock(&self.tun_config).as_ref() == Some(&desired);
          if same && slot.running() {
 diff --git a/crates/engine/src/engine/update.rs b/crates/engine/src/engine/update.rs
-index cee57b1b..5afb6fbe 100644
+index 5cccfb2b..b623f8ef 100644
 --- a/crates/engine/src/engine/update.rs
 +++ b/crates/engine/src/engine/update.rs
-@@ -9,8 +9,10 @@ use concord_common::{
- };
+@@ -7,8 +7,10 @@ use concord_common::sync::lock;
+ use concord_common::{Change, CoreOptions, FindProcessMode, LogLevel, Origin, TunnelMode};
  use concord_config::general::General;
  use concord_config::net::IpCidr;
 +use concord_config::tun::TunConfig;
@@ -2466,7 +2467,7 @@ index cee57b1b..5afb6fbe 100644
  use super::{Engine, Outcome};
  use crate::LifeTicket;
  use crate::apply::{Applied, listen_spec};
-@@ -228,6 +230,7 @@ impl Engine {
+@@ -225,6 +227,7 @@ impl Engine {
          let engine = Arc::clone(self);
          self.hand_over(async move {
              let applied = state.as_mut().expect("checked before the hand-over");
@@ -2474,7 +2475,7 @@ index cee57b1b..5afb6fbe 100644
              let reserved = engine
                  .reserve_listener_patch(&request, &applied.general)
                  .await?;
-@@ -238,6 +241,26 @@ impl Engine {
+@@ -235,6 +238,26 @@ impl Engine {
          .await
      }
  
@@ -2501,7 +2502,7 @@ index cee57b1b..5afb6fbe 100644
      async fn reserve_listener_patch(
          &self,
          request: &UpdateRequest,
-@@ -315,15 +338,7 @@ impl Engine {
+@@ -312,15 +335,7 @@ impl Engine {
          }
          let tun_on = request.tun.as_ref().is_some_and(|tun| tun.enable == Some(true));
          if let Some(patch) = request.tun {
@@ -2518,7 +2519,7 @@ index cee57b1b..5afb6fbe 100644
          }
          self.patch_credentials(
              &mut applied.general,
-@@ -406,6 +421,20 @@ impl Engine {
+@@ -405,6 +420,20 @@ impl Engine {
      }
  }
  
@@ -2536,10 +2537,10 @@ index cee57b1b..5afb6fbe 100644
 +    }
 +}
 +
- /// What `update` moved of the settings a host keeps.
- fn changed(before: &GeneralView, after: &GeneralView) -> GeneralChange {
-     fn moved<T: PartialEq + Clone>(before: &T, after: &T) -> Option<T> {
-@@ -470,6 +499,7 @@ impl Engine {
+ /// Whether `a` and `b` are one home: one directory under one access policy, as an init
+ /// tells them apart.
+ pub(crate) fn same_home(a: &concord_platform::HomeDir, b: &concord_platform::HomeDir) -> bool {
+@@ -441,6 +470,7 @@ impl Engine {
          save: Option<Vec<u8>>,
          host_credential: Option<String>,
          on_committed: Option<super::OnCommitted>,
@@ -2547,7 +2548,7 @@ index cee57b1b..5afb6fbe 100644
      ) -> Result<(), Failure> {
          let crate::apply::Built {
              runtime,
-@@ -485,6 +515,9 @@ impl Engine {
+@@ -456,6 +486,9 @@ impl Engine {
          let fell_back = applied.fell_back;
          let mut on_committed = on_committed;
          let committed = async {
@@ -2557,7 +2558,7 @@ index cee57b1b..5afb6fbe 100644
              let mesh = self
                  .plan_mesh_for_setup(applied.mesh.clone())
                  .await
-@@ -596,7 +629,7 @@ impl Engine {
+@@ -566,7 +599,7 @@ impl Engine {
          if let Some(servers) = settings.system_dns.clone() {
              runtime.dns.set_system_servers(servers);
          }
@@ -2567,21 +2568,20 @@ index cee57b1b..5afb6fbe 100644
      }
  
 diff --git a/crates/engine/src/engine/views.rs b/crates/engine/src/engine/views.rs
-index ca5680c3..8d5a25a2 100644
+index c7b128f9..ded42729 100644
 --- a/crates/engine/src/engine/views.rs
 +++ b/crates/engine/src/engine/views.rs
-@@ -8,8 +8,8 @@ use crate::faults::ServiceFault;
+@@ -12,7 +12,8 @@ use crate::faults::ServiceFault;
  use crate::lan;
- use crate::probe::{OutboundIpResult, RouteHit, ServiceItem};
+ use crate::probe::{OutboundIpResult, ServiceItem};
  use crate::views::{
--    Capabilities, Features, GeneralView, ListenerHealth, MemoryStats, RuleView, TunView,
--    WarningView,
-+    Capabilities, Features, GeneralView, InterceptListener, ListenerHealth, MemoryStats, RuleView,
-+    TunView, WarningView,
+-    Capabilities, Features, GeneralView, ListenerHealth, MemoryDetail, MemoryStats, RuleView, TunView, WarningView,
++    Capabilities, Features, GeneralView, InterceptListener, ListenerHealth, MemoryDetail, MemoryStats,
++    RuleView, TunView, WarningView,
  };
  
  impl Engine {
-@@ -127,8 +127,18 @@ impl Engine {
+@@ -195,8 +196,18 @@ impl Engine {
      }
  
      pub fn set_rule_stats_enabled(&self, enabled: bool) {
@@ -2601,7 +2601,7 @@ index ca5680c3..8d5a25a2 100644
          let moved = self
              .runtime()
              .is_some_and(|runtime| runtime.program.set_stats_enabled(enabled));
-@@ -164,8 +174,13 @@ impl Engine {
+@@ -232,8 +243,13 @@ impl Engine {
  
      /// Waits for reconciliation before reporting whether the DNS listener accepts
      /// IPv4 and IPv6 redirects and whether any configured listener failed.
@@ -2617,7 +2617,7 @@ index ca5680c3..8d5a25a2 100644
          let running = self.is_running();
          let (dns_redirect_v4, dns_redirect_v6) = if running {
              self.dns_server.lock().await.as_ref().map_or(
-@@ -193,12 +208,25 @@ impl Engine {
+@@ -261,12 +277,25 @@ impl Engine {
          } else {
              None
          };
@@ -2644,18 +2644,17 @@ index ca5680c3..8d5a25a2 100644
      }
  
 diff --git a/crates/engine/src/views.rs b/crates/engine/src/views.rs
-index 4250885b..07692a9b 100644
+index 01a5aa1e..9f159f91 100644
 --- a/crates/engine/src/views.rs
 +++ b/crates/engine/src/views.rs
-@@ -5,6 +5,7 @@ pub use concord_config::Warning as WarningView;
+@@ -5,12 +5,16 @@ pub use concord_config::Warning as WarningView;
  use concord_config::tun::TunConfig;
  use concord_config::{Level, Platform, Profile};
  use concord_group::Outbounds;
 +pub use concord_inbound::{InterceptListener, ListenerKind};
  use concord_tun::{Congestion, TunDevice};
- use serde::Serialize;
  
-@@ -12,6 +13,9 @@ pub struct ListenerHealth {
+ pub struct ListenerHealth {
      pub dns_redirect_v4: bool,
      pub dns_redirect_v6: bool,
      pub service_fault: bool,
@@ -2666,7 +2665,7 @@ index 4250885b..07692a9b 100644
      pub fake_ip6_range: Option<concord_config::net::IpCidr>,
  }
 diff --git a/crates/engine/tests/e2e/mesh.rs b/crates/engine/tests/e2e/mesh.rs
-index f39689e1..6a44e8a0 100644
+index fd5d6513..8434a998 100644
 --- a/crates/engine/tests/e2e/mesh.rs
 +++ b/crates/engine/tests/e2e/mesh.rs
 @@ -599,8 +599,8 @@ async fn a_flow_taken_for_one_of_a_names_addresses_is_dialed_at_that_address() {
@@ -2747,18 +2746,10 @@ index a982bac1..30b013e8 100644
  pub use transparent::{PlatformTransparent, TproxyDatagram, Transparent};
  
 diff --git a/crates/inbound/src/listeners.rs b/crates/inbound/src/listeners.rs
-index 7119455e..6e90384d 100644
+index bb62ea73..0ad43d2d 100644
 --- a/crates/inbound/src/listeners.rs
 +++ b/crates/inbound/src/listeners.rs
-@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
- use std::io;
- use std::net::SocketAddr;
- use std::sync::Arc;
-+use std::sync::atomic::{AtomicBool, Ordering};
- 
- use concord_common::quota::{OwnedQuotaGuard, Quota};
- use concord_common::serve::{
-@@ -30,6 +31,9 @@ use crate::udp::UdpOut;
+@@ -28,6 +28,9 @@ use crate::udp::UdpOut;
  use crate::{ListenError, ListenerKind};
  use crate::{http, socks};
  
@@ -2768,64 +2759,20 @@ index 7119455e..6e90384d 100644
  #[derive(Clone, Copy, Debug, PartialEq, Eq)]
  pub struct Bound {
      pub kind: ListenerKind,
-@@ -65,12 +69,23 @@ struct BoundSockets {
-     transparent_udp: Option<(Arc<dyn Transparent>, tokio::net::UdpSocket)>,
- }
- 
-+struct AliveGuard(Arc<AtomicBool>);
-+
-+impl Drop for AliveGuard {
-+    fn drop(&mut self) {
-+        self.0.store(false, Ordering::Release);
-+    }
-+}
-+
- struct Port {
-     want: Want,
-     key: PortKey,
+@@ -69,6 +72,9 @@ struct Port {
      local: SocketAddr,
      slot: Arc<Slot>,
      tasks: Tasks,
-+    tcp_alive: Option<Arc<AtomicBool>>,
-+    udp_alive: Option<Arc<AtomicBool>>,
++    tcp_task: Option<usize>,
++    udp_task: Option<usize>,
 +    dual_stack: bool,
-     endpoint: Option<RunningUdpEndpoint>,
+     // Signal shutdown before dropping the endpoint's reload sender.
      _cancel: DropGuard,
-     stopped: ServeFuture,
-@@ -432,29 +447,6 @@ impl Listeners {
-             tracing::warn!(%err, "listener owner runtime stopped before draining listeners");
-         }
-     }
--
--    pub async fn bound(&self) -> Vec<Bound> {
--        let running = self.running.lock().await;
--        ListenerKind::ALL
--            .into_iter()
--            .filter_map(|kind| {
--                let port = running.get(&ListenerId::Global(kind))?.first()?;
--                Some(Bound {
--                    kind,
--                    addr: port.local,
--                })
--            })
--            .collect()
--    }
--
--    /// The addresses `id` listens on, in the order its ports were bound.
--    pub async fn local_addrs(&self, id: &ListenerId) -> Vec<SocketAddr> {
--        let running = self.running.lock().await;
--        running
--            .get(id)
--            .map(|ports| ports.iter().map(|port| port.local).collect())
--            .unwrap_or_default()
--    }
- }
- 
- fn bound_addr(tcp: Option<SocketAddr>, udp: Option<&UdpSocket>) -> io::Result<SocketAddr> {
-@@ -662,71 +654,118 @@ impl ListenerRuntime {
-             }
-         };
- 
+     endpoint: Option<RunningUdpEndpoint>,
+@@ -707,6 +713,13 @@ impl ListenerRuntime {
+         let slot = Arc::new(Slot::new(live.clone()));
+         let cancel = tasks.child_token();
+         let mut handles = Vec::new();
 +        let dual_stack = local.is_ipv6()
 +            && local.ip().is_unspecified()
 +            && tcp.as_ref().is_some_and(|listener| {
@@ -2833,172 +2780,62 @@ index 7119455e..6e90384d 100644
 +                    .only_v6()
 +                    .is_ok_and(|only_v6| !only_v6)
 +            });
-         let live = self.live(want, bind.mark, tasks, snapshot);
-         let slot = Arc::new(Slot::new(live.clone()));
-         let cancel = tasks.child_token();
-         let mut handles = Vec::new();
--        let (endpoint, udp_stopped) = match (udp, want.service.endpoint()) {
-+        let (endpoint, udp_stopped, mut udp_alive) = match (udp, want.service.endpoint()) {
+         let (endpoint, udp) = match (udp, want.service.endpoint()) {
              (Some(socket), Some(service)) => {
-+                let flag = Arc::new(AtomicBool::new(true));
-+                let guard = AliveGuard(flag.clone());
                  let (running, serve) = service.start(socket.into_std()?, live.cx.clone())?;
--                (Some(running), Some(serve.spawn(tasks)))
-+                let future = serve.spawn(tasks);
-+                (
-+                    Some(running),
-+                    Some(Box::pin(async move {
-+                        let _guard = guard;
-+                        future.await;
-+                    }) as ServeFuture),
-+                    Some(flag),
-+                )
-             }
-             (Some(socket), None) => {
-+                let flag = Arc::new(AtomicBool::new(true));
-+                let guard = AliveGuard(flag.clone());
-                 let (socket, released) = HeldUdp::new(socket);
-                 let out = UdpOut::new(socket, tasks.with_stop(cancel.clone()));
--                let run = crate::udp::run(slot.clone(), out, cancel.clone());
-+                let udp_slot = slot.clone();
-+                let udp_cancel = cancel.clone();
-+                let run = async move {
-+                    let _guard = guard;
-+                    crate::udp::run(udp_slot, out, udp_cancel).await;
-+                };
-                 (
-                     None,
-                     Some(UdpServe::with_release(Box::pin(run), released).spawn(tasks)),
-+                    Some(flag),
-                 )
-             }
--            (None, _) => (None, None),
-+            (None, _) => (None, None, None),
+@@ -725,12 +738,15 @@ impl ListenerRuntime {
+             local,
+             cancel: cancel.clone(),
          };
++        // Track each protocol separately even when only one of the two tasks exits.
++        let mut udp_task = udp.as_ref().map(|_| handles.len());
+         let released = udp.and_then(|serve| {
+             let (run, released) = serve.into_parts();
+             handles.push(exit().spawn(tasks, run));
+             released
+         });
          if let Some((transparent, socket)) = transparent_udp {
--            handles.push(tasks.spawn(crate::tproxy_udp::run(
--                slot.clone(),
--                socket,
--                transparent,
--                self.fd_pressure.clone(),
--                cancel.clone(),
--                tasks.clone(),
--            )));
-+            let flag = Arc::new(AtomicBool::new(true));
-+            let guard = AliveGuard(flag.clone());
-+            udp_alive = Some(flag);
-+            let run_slot = slot.clone();
-+            let fd_pressure = self.fd_pressure.clone();
-+            let tproxy_cancel = cancel.clone();
-+            let tproxy_tasks = tasks.clone();
-+            handles.push(tasks.spawn(async move {
-+                let _guard = guard;
-+                crate::tproxy_udp::run(
-+                    run_slot,
-+                    socket,
-+                    transparent,
-+                    fd_pressure,
-+                    tproxy_cancel,
-+                    tproxy_tasks,
-+                )
-+                .await;
-+            }));
++            udp_task = Some(handles.len());
+             let run = crate::tproxy_udp::run(
+                 slot.clone(),
+                 socket,
+@@ -741,6 +757,7 @@ impl ListenerRuntime {
+             );
+             handles.push(exit().spawn(tasks, run));
          }
--        if let Some(listener) = tcp {
-+        let tcp_alive = tcp.map(|listener| {
-+            let flag = Arc::new(AtomicBool::new(true));
-+            let guard = AliveGuard(flag.clone());
++        let tcp_task = tcp.as_ref().map(|_| handles.len());
+         if let Some(listener) = tcp {
              let accept_slot = slot.clone();
              let connections = tasks.clone();
-             let fd_pressure = self.fd_pressure.clone();
-             let handshake_quota = self.handshake_quota.clone();
--            handles.push(tasks.spawn(accept_loop(
--                listener,
--                cancel.clone(),
--                move |stream, from| {
--                    if fd_pressure.should_block() {
--                        drop(stream);
--                        return;
--                    }
--                    let Some(permit) = handshake_quota.try_acquire_owned(1) else {
--                        drop(stream);
--                        return;
--                    };
--                    connections.spawn(serve_conn(
--                        accept_slot.load(),
--                        stream,
--                        from,
--                        transparent.clone(),
--                        local,
--                        permit,
--                        handshake_quota.clone(),
--                    ));
--                },
--            )));
--        }
-+            let accept_cancel = cancel.clone();
-+            handles.push(tasks.spawn(async move {
-+                let _guard = guard;
-+                accept_loop(
-+                    listener,
-+                    accept_cancel,
-+                    move |stream, from| {
-+                        if fd_pressure.should_block() {
-+                            drop(stream);
-+                            return;
-+                        }
-+                        let Some(permit) = handshake_quota.try_acquire_owned(1) else {
-+                            drop(stream);
-+                            return;
-+                        };
-+                        connections.spawn(serve_conn(
-+                            accept_slot.load(),
-+                            stream,
-+                            from,
-+                            transparent.clone(),
-+                            local,
-+                            permit,
-+                            handshake_quota.clone(),
-+                        ));
-+                    },
-+                )
-+                .await;
-+            }));
-+            flag
-+        });
-         Ok(Port {
-             want: want.clone(),
-             key,
-             local,
+@@ -774,6 +791,9 @@ impl ListenerRuntime {
              slot,
              tasks: tasks.clone(),
-+            tcp_alive,
-+            udp_alive,
-+            dual_stack,
              endpoint,
++            tcp_task,
++            udp_task,
++            dual_stack,
              _cancel: cancel.drop_guard(),
-             stopped: Box::pin(port_stopped(want.label.clone(), handles, udp_stopped)),
-@@ -1183,6 +1222,9 @@ mod tests {
-                 listeners.runtime.live(&want, 0, &tasks, &snapshot),
+             handles,
+             released,
+@@ -1230,6 +1250,9 @@ mod tests {
              )),
              tasks: tasks.clone(),
-+            tcp_alive: None,
-+            udp_alive: None,
-+            dual_stack: false,
              endpoint: None,
++            tcp_task: None,
++            udp_task: None,
++            dual_stack: false,
              _cancel: cancel.drop_guard(),
-             stopped,
+             handles: vec![task],
+             released: Some(released),
 diff --git a/crates/inbound/src/listeners/readiness.rs b/crates/inbound/src/listeners/readiness.rs
 new file mode 100644
-index 00000000..95d111d9
+index 00000000..50cc05a5
 --- /dev/null
 +++ b/crates/inbound/src/listeners/readiness.rs
-@@ -0,0 +1,83 @@
-+use std::net::SocketAddr;
+@@ -0,0 +1,56 @@
 +use std::sync::Arc;
-+use std::sync::atomic::Ordering;
 +
-+use super::{Bound, Listeners};
++use super::Listeners;
 +use crate::ListenerKind;
 +use crate::listener::{ListenerId, Tcp};
 +
@@ -3014,20 +2851,6 @@ index 00000000..95d111d9
 +}
 +
 +impl Listeners {
-+    pub async fn bound(&self) -> Vec<Bound> {
-+        let running = self.running.lock().await;
-+        ListenerKind::ALL
-+            .into_iter()
-+            .filter_map(|kind| {
-+                let port = running.get(&ListenerId::Global(kind))?.first()?;
-+                Some(Bound {
-+                    kind,
-+                    addr: port.local,
-+                })
-+            })
-+            .collect()
-+    }
-+
 +    /// Checks the actual accept and receive tasks of the firewall's selected listener.
 +    pub async fn interception_ready(&self, target: &InterceptListener) -> bool {
 +        if !(target.ipv4 || target.ipv6) || !(target.tcp || target.udp) {
@@ -3055,26 +2878,15 @@ index 00000000..95d111d9
 +                    && (port.local.is_ipv6() == v6 || (!v6 && port.dual_stack))
 +                    && (!target.tcp
 +                        || port
-+                            .tcp_alive
-+                            .as_ref()
-+                            .is_some_and(|alive| alive.load(Ordering::Acquire)))
++                            .tcp_task
++                            .is_some_and(|index| !port.handles[index].is_finished()))
 +                    && (!target.udp
 +                        || port
-+                            .udp_alive
-+                            .as_ref()
-+                            .is_some_and(|alive| alive.load(Ordering::Acquire)))
++                            .udp_task
++                            .is_some_and(|index| !port.handles[index].is_finished()))
 +            })
 +        };
 +        (!target.ipv4 || ready(false)) && (!target.ipv6 || ready(true))
-+    }
-+
-+    /// The addresses `id` listens on, in the order its ports were bound.
-+    pub async fn local_addrs(&self, id: &ListenerId) -> Vec<SocketAddr> {
-+        let running = self.running.lock().await;
-+        running
-+            .get(id)
-+            .map(|ports| ports.iter().map(|port| port.local).collect())
-+            .unwrap_or_default()
 +    }
 +}
 diff --git a/crates/platform/src/home/mod.rs b/crates/platform/src/home/mod.rs
@@ -3868,7 +3680,7 @@ index 00000000..85554443
 +))
 +(output / "overlay.json").write_text(json.dumps({"Replace": replacements}))
 diff --git a/crates/tsnet/src/host.rs b/crates/tsnet/src/host.rs
-index 2e8252ba..5d278505 100644
+index 5f80916a..f691ae49 100644
 --- a/crates/tsnet/src/host.rs
 +++ b/crates/tsnet/src/host.rs
 @@ -132,6 +132,8 @@ impl Waker {
@@ -3881,10 +3693,10 @@ index 2e8252ba..5d278505 100644
          "the Tailscale library {name} was not found ({cause}); a tailscale node needs it next to Concord"
      )]
 diff --git a/crates/tsnet/src/lib.rs b/crates/tsnet/src/lib.rs
-index 8d383d91..d9b1dff1 100644
+index f4a8b386..4b9a9924 100644
 --- a/crates/tsnet/src/lib.rs
 +++ b/crates/tsnet/src/lib.rs
-@@ -123,11 +123,14 @@ pub struct Library {
+@@ -126,11 +126,14 @@ pub struct Library {
  static LOADED: OnceLock<Result<Library, LoadError>> = OnceLock::new();
  
  /// Elevated, only paths beside the core remain, which on macOS its caller can still redirect.
@@ -3900,7 +3712,7 @@ index 8d383d91..d9b1dff1 100644
      if let Some(dir) = std::env::current_exe()
          .ok()
          .and_then(|exe| exe.parent().map(PathBuf::from))
-@@ -159,10 +162,18 @@ impl Library {
+@@ -168,10 +171,18 @@ impl Library {
      fn load() -> Result<Library, LoadError> {
          let mut causes = Vec::new();
          let elevated = concord_platform::is_setuid_elevated();
@@ -3921,7 +3733,7 @@ index 8d383d91..d9b1dff1 100644
                      Ok(stage::Opened::Loaded(lib)) => Some(
                          kept_on_error(lib, Library::bind).map(|(fns, lib)| fns.into_library(lib)),
                      ),
-@@ -758,11 +769,11 @@ mod tests {
+@@ -779,11 +790,11 @@ mod tests {
  
      #[test]
      fn an_elevated_core_looks_for_the_library_only_beside_itself() {
@@ -3970,10 +3782,10 @@ index 4751e791..2e2d01a7 100644
          .map(Opened::Loaded)
          .map_err(|err| LoadError::Stage(err.to_string()))
 diff --git a/docs/compatibility.md b/docs/compatibility.md
-index 00cf937a..8520640b 100644
+index b9c6b441..bcd9c83c 100644
 --- a/docs/compatibility.md
 +++ b/docs/compatibility.md
-@@ -48,10 +48,10 @@ a protocol version, such as `version` on `snell`, is still refused. Settings who
+@@ -57,10 +57,10 @@ a protocol version, such as `version` on `snell`, is still refused. Settings who
  would change routing or widen exposure are never ignored silently, and keys that name a server's identity
  (`fingerprint`, `certificate`, `reality-opts`) are never dropped while the node keeps working.
  

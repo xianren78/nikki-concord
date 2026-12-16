@@ -78,9 +78,13 @@ jobs:
           export CMAKE_BUILD_PARALLEL_LEVEL=2
           export RUSTUP_TOOLCHAIN=$(cd / && rustup show active-toolchain | cut -d " " -f1)
           export RUSTFLAGS="$RUSTFLAGS -L native=$(dirname "$(g++ -print-file-name=libstdc++.a)") -C link-arg=$(g++ -print-file-name=libstdc++.a)"
-          cargo build --locked --release -p concord-desktop --bin concord --features jemalloc
+          # Separate host proc macros from the statically linked musl executable.
+          target="$(rustc -vV | sed -n 's/^host: //p')"
+          test -n "$target"
+          cargo build --target "$target" --locked --release -p concord-desktop --bin concord --features jemalloc
+          cp "target/$target/release/concord" /work/concord-direct
           BUILD
-          exe=source/target/release/concord
+          exe=source/concord-direct
           file "$exe"
           readelf -l "$exe" > program-headers.txt
           if grep -q INTERP program-headers.txt; then echo "Expected static musl"; exit 1; fi
@@ -117,7 +121,7 @@ jobs:
           python3 - <<'PY'
           import hashlib, io, pathlib, tarfile, zlib
           path = 'usr/libexec/nikkic/concord'
-          expected = hashlib.sha256(pathlib.Path('source/target/release/concord').read_bytes()).hexdigest()
+          expected = hashlib.sha256(pathlib.Path('source/concord-direct').read_bytes()).hexdigest()
           for pkg in pathlib.Path('dist').iterdir():
               if pkg.suffix == '.apk':
                   control = zlib.decompressobj(31)

@@ -1,5 +1,5 @@
 diff --git a/.agents/benchmarking.md b/.agents/benchmarking.md
-index 834c9af2..42640d86 100644
+index 34267a57..8ce3cc8d 100644
 --- a/.agents/benchmarking.md
 +++ b/.agents/benchmarking.md
 @@ -316,7 +316,8 @@ behavior. A first-byte timeout error reports `connect_ms`, ready flow count and
@@ -13,10 +13,10 @@ index 834c9af2..42640d86 100644
  The `mitm-*` cases are tiers of Concord's MITM, all DIRECT, for Concord cores only (mihomo has no MITM): `mitm-off`
  (no section), `mitm-pass` (on, the origin not listed), `mitm` (the origin decrypted, no rule acting on requests),
 diff --git a/.agents/reference-choices.md b/.agents/reference-choices.md
-index 69f9b019..8a56efd8 100644
+index f149c338..aa4f2693 100644
 --- a/.agents/reference-choices.md
 +++ b/.agents/reference-choices.md
-@@ -723,13 +723,6 @@ Concord already takes these from the references; keep them unless the reference
+@@ -728,13 +728,6 @@ Concord already takes these from the references; keep them unless the reference
    substituting the reference window factors into Quinn's default 1.25-window/RTT pacer would overrun the configured
    rate.
  
@@ -30,8 +30,8 @@ index 69f9b019..8a56efd8 100644
  - [language-neutral] **QUIC client connection IDs** have zero length on the proxy's dedicated single-use client
    endpoints (`crates/proxy/src/quic.rs`, `client_endpoint_config`). sing-box's quic-go `v0.61.0-sing-box-mod.12` makes
    `Dial` transports single-use (`client.go:145-148`) and keeps their zero default CID length (`transport.go:395-404`).
-@@ -995,7 +988,8 @@ Concord already takes these from the references; keep them unless the reference
- | Rule providers that leave out `behavior` or `format` | language-neutral | mihomo `3c0d10a5` requires `behavior` and reads a missing `format` as `yaml` (`rules/provider/parse.go:32-39`). Concord reads whichever is missing from the content (`crates/rules/src/ruleset/detect.rs`), judging entries as `ruleSet.compile` does. A list that mixes bare domains and bare IP ranges matches both. `RULE-SET` inside a classical set may only name a set that declares `domain` or `ipcidr`, since content read later could otherwise refer back. When `format` is left out, content that starts with `<`, or a YAML mapping without `payload` or `rules`, is refused, so an error page does not replace a working set; content that only looks like a mapping but does not parse as one is read as text. `content_decides_what_a_provider_leaves_out`, `what_is_no_rule_set_is_refused` and `a_classical_set_cannot_name_a_set_of_undeclared_behavior` hold it. | None (behaviour, no performance effect) |
+@@ -1015,7 +1008,8 @@ Concord already takes these from the references; keep them unless the reference
+ | Provider updates that count toward the refresh backoff | language-neutral | mihomo `3c0d10a5` counts an update whose download or parse failed (`component/resource/fetcher.go:119`, `:149`) and clears the count once the body parses, before it writes the cache file, so a timer's update that fails at the write sets the timer to a whole interval (`:152-157`, `:198-205`); an update the API asks for does not reset the timer. Concord counts every update of a proxy or rule provider that ends in an error, the cache write and the size limit included, and clears the count only when one succeeds (`crates/group/src/provider/mod.rs` (`record_outcome`), `crates/engine/src/resources/rule_providers.rs` (`reported`)), so such a provider is also refreshed again after the backoff. `proxy_provider_failure_count_settles_once_per_attempt` holds the count for a download and a size-limit failure; the tests of a failed cache write check what stays in force, and none asserts the count or the wait after one. | None (behaviour, no performance effect) |
  | Compiled cache of domain rule sets | language-neutral | mihomo `3c0d10a5` parses a text or YAML rule set at every load (`rules/provider/provider.go` (`rulesParse`)). Concord writes what a domain list compiled to, in the `.mrs` form, under `rule-set-cache/` in the home directory, named by the source's SHA-256, the declaration and the build, and reads that instead of parsing (`crates/engine/src/resources/rule_cache.rs`). The write runs after the set is published and a failure is only logged; it removes the file it replaces, and files no loaded set uses are removed once each of a configuration's sets has tried to load. IP sets are not cached, as their text loads about as fast as their `.mrs`, and classical sets have no `.mrs` form. `a_domain_list_is_parsed_once_and_then_read_compiled`, `an_update_removes_the_compiled_file_it_replaces`, `a_download_that_keeps_failing_does_not_hold_back_the_cleanup`, `a_cache_that_cannot_be_written_does_not_fail_the_load` and `only_what_may_hold_domains_gets_a_compiled_file` hold it. | macOS arm64, `concord-rules` release build, minimum of 14 loads: a 110,177-entry domain text list takes 34.4 ms parsed and 6.9 ms from the cache; a 212,101-entry YAML one 118 ms and 21.4 ms |
  | .mrs IP-CIDR range normalization | language-neutral | mihomo `v1.19.33` stores each range decoded from a binary `.mrs` IP-CIDR set as read (`component/cidr/ipcidr_set_bin.go:60-76`), without sorting or coalescing. Concord feeds decoded ranges through `IpCidrSet::from_ranges` (`crates/rules/src/cidr_set.rs` (`read_bin`), `crates/common/src/cidr.rs`), which sorts and merges overlapping or adjacent ranges; well-formed `.mrs` files produce the same set, while unsorted or overlapping inputs normalize their range count and re-exported prefixes. `read_bin_sorts_and_merges_unsorted_or_overlapping_ranges` holds it. | None (behaviour, no performance effect) |
 -| Hysteria2 and Hysteria v1 port-hopping local socket | language-neutral | mihomo `v1.19.33` Hysteria2 keeps one local UDP socket and only updates the server port via `SetRemoteAddr` (`metacubex/sing-quic` `hysteria2/client.go:178-203`, `metacubex/quic-go` `send_conn.go:124-133`), whereas the official apernet/hysteria `7040c167` client (`extras/transport/udphop/conn.go:148-225`), sing-box's `sing-quic` (`hysteria/hop.go:39-188`, `hysteria2/client.go:304`) and mihomo's own Hysteria v1 (`transport/hysteria/conns/udp/hop.go:131-181`) open a fresh local UDP socket on each hop, keep the previous socket readable until the next hop, skip a hop if binding fails and keep the hop timer running while the connection is alive (so if an idle connection stays silent across more than one hop before the 10 s keepalive fires, server packets sent to an already-closed port wait for the next client packet). Concord matches the official client, sing-box and direct mihomo Hysteria v1 inside `crates/quic/src/socket.rs` (`WrappedSocket`) for direct Hysteria2 and Hysteria v1 connections, alternating reads between the current and previous sockets so neither can starve the other. After the receive side retires an older socket, an idle write poller may hold one cached socket until it is polled again or dropped. Over `dialer-proxy`, mihomo Hysteria v1 opens a new UDP association per hop (`adapter/outbound/hysteria.go:73-79`, `:261`), whereas Concord keeps `SessionSocket` and hops only the destination port (`crates/proxy/src/quic.rs` (`QuicLink::open`)). Client Quinn RTT and congestion state stay intact and answer server `PATH_CHALLENGE` frames automatically (`vendor/quinn-proto/src/connection/mod.rs:2846-2856`). On the server side, `quic-go` Hysteria2 servers disable path validation (`DisablePathManager`, `hysteria2/service.go:85`, `connection.go:1276-1280`) and switch peer addresses directly (and `MigratedPath` keeps injected controllers and their state while resetting `RTTStats` to `DefaultInitialRTT = 100 ms` in `metacubex/quic-go` `internal/ackhandler/sent_packet_handler.go:1177-1201`, `internal/utils/rtt_stats.go:141-148`, and `sagernet/quic-go` `internal/ackhandler/sent_packet_handler.go:1288-1301`); Quinn servers (`vendor/quinn-proto/src/connection/mod.rs:3068-3129`) handle IPv4 same-IP port changes via `PathData::from_previous` (`vendor/quinn-proto/src/connection/paths.rs:155-182`, cloning an independent `SwitchState` in `Switch::clone_box`), keeping the congestion controller and RTT while starting unvalidated (`:171`) under the 3x anti-amplification limit (`:205`) until `PATH_RESPONSE`, and take `PathData::migrated` on IPv6 or an IPv4 IP change (`mod.rs:3101-3109`, `paths.rs:83-105`), which calls `SwitchFactory::build_migrated` to clone the active Brutal/BBR controller state from the latest live path, reset Brutal's cached RTT to `INITIAL_RTT` (100 ms) and update MTU to the new path's initial MTU so the controller chosen at auth (`crates/proxy/src/server/hysteria2/mod.rs:334-343`) and its loss/bandwidth state survive migration without restarting. The initial path uses the configured factory. The vendored `PathData::reset` also uses that factory, and its caller `Connection::path_changed` is used only by Quinn’s own tests. `datagrams_follow_the_hop_schedule_but_replies_keep_the_base_port`, `hop_skips_when_socket_opener_fails`, `poll_recv_does_not_starve_current_while_prev_is_busy`, `prev_socket_ignores_connection_reset_and_keeps_receiving`, `hop_poller_releases_old_socket_on_next_poll`, `client_port_hopping_rotates_source_port_across_two_hops`, `migration_preserves_brutal_loss_state_and_bbr_state_without_sharing_prev_path`, `ipv6_client_port_migration_keeps_negotiated_brutal_and_bbr` and `ipv4_client_ip_change_keeps_negotiated_brutal_and_bbr` hold it. | Unmeasured on Linux, macOS, Windows and Android (behavioural alignment with official Hysteria2, sing-box and direct mihomo Hysteria v1; non-hopping path stays on `SocketTransport::Fixed` with no lock). Known server-side downstream impact against Quinn servers: IPv4 same-IP hops and IPv6/IP-change migrations start unvalidated under the 3x anti-amplification cap for ~1 RTT until `PATH_RESPONSE`, while retaining the auth-negotiated Brutal/BBR controller and its state. |
@@ -40,7 +40,7 @@ index 69f9b019..8a56efd8 100644
  | Group delay concurrency and per-probe timeout | language-neutral | mihomo `v1.19.33` `GET /group/:name/delay` probes every member concurrently under one request-wide timeout (`hub/route/groups.go:83-86`, `adapter/outboundgroup/groupbase.go:237-263`). sing-box `v1.15.0-alpha.13` caps concurrency at 10 via `batch.WithConcurrencyNum[any](10)` (`experimental/clashapi/api_meta_group.go:78-89`, `protocol/group/urltest.go:415-416`), also under one request-wide timeout so 10 leading dead members starve every queued live member until the deadline. Concord adopts sing-box's per-request cap of 10 (`crates/controller/src/routes.rs` (`GROUP_DELAY_CONCURRENCY`), matching mihomo's health-check `SetLimit(10)` at `adapter/provider/healthcheck.go:131-132` and `group::urltest::ROUND_CONCURRENCY`) while keeping `timeout` per probe (`crates/engine/src/engine/proxies.rs:110` (`prepare_delay`), preferring the longest matching health-check timeout in `crates/group/src/urltest.rs:87` (`DelayTest::run`)): live members queued behind 10 timing-out members are still tested and report delays, at the cost that total request duration can exceed `timeout` (roughly timeouts / 10 × timeout). `group_delay_caps_concurrent_probes` and `group_delay_timeout_applies_per_probe_after_queueing` hold it. | macOS loopback (TLS HTTP proxies, `unified-delay: true`, 25 ms RTT, 2 s timeout): single 500-node group (100 timeouts) peak phys_footprint delta +2.23 MiB at cap 10 vs +38.02 MiB unbounded (24.5 s vs 2.0 s); single 100-node group (20 timeouts) +1.66 vs +7.63 MiB (5.5 s vs 2.0 s); 6 concurrent 50-node groups (10 timeouts/group) +6.05 MiB with 240/240 healthy probes succeeding vs +25.19 MiB and 204/240 unbounded (3.0 s vs 2.0 s). |
  | `simple-obfs` server streaming, `Date`, and long TLS SNI | language-neutral | mihomo `v1.19.33` reads the obfuscated HTTP request with `http.ReadRequest` and `io.ReadAll(req.Body)` (`transport/simple-obfs/http_server.go:42-65`), buffering the full `Content-Length` or decoding `Transfer-Encoding: chunked` before handing off the raw stream, and formats the 101 response `Date` with `time.Now().Format(time.RFC1123)` (`:83`, emitting the host's local timezone abbreviation). Concord judges the request line and each header line as it arrives, with `http.ReadRequest`'s syntax and failure timing (`crates/transport/src/simple_obfs_server.rs` (`check_head_line`); the request target through `split_request_target`, including multi-colon host parsing under mihomo `go.mod`'s `go 1.20` where Go 1.26+ `urlstrictcolons` defaults to `0`), refuses a folded header line, which `http.ReadRequest` joins and no `simple-obfs` client sends, streams everything past the validated HTTP head directly without allocating for `Content-Length`—preventing unbounded memory growth on a forged large `Content-Length`—and judges the framing fields once the head is whole as `metacubex/http v0.1.8` does (`transfer.go:632-655,667-691,1049-1064`: a `Content-Length` that is no 63-bit number or repeats with another value, and from HTTP/1.1, which `HTTP/0.0` counts as (`transfer.go:521`), a `Transfer-Encoding`), except that it also refuses the single `chunked` mihomo takes (`crates/transport/src/simple_obfs_server.rs` (`validate_http_head`)), which real `simple-obfs` clients never send (`transport/simple-obfs/http.go:81-82`). Its 101 response `Date` always uses UTC `GMT` (RFC 9110 §5.6.7) so the server does not leak its local timezone (`rfc1123_utc`). For TLS mode, mihomo skips the SNI extension through a fixed 256-byte buffer (`transport/simple-obfs/tls_server.go:54-64`), so an SNI longer than 256 bytes leaves trailing bytes unskipped and misaligns the stream; Concord stream-skips the full 16-bit SNI length (`TlsRead::server()`). `http_server_matches_mihomo_header_validation_and_bounds_head_size`, `http_server_streams_without_buffering_huge_content_length`, `http_server_keeps_one_nginx_version_and_formats_fixed_dates` and `tls_server_streams_long_sni_byte_by_byte_and_rejects_truncated_length` hold it. | None (behaviour, no performance effect) |
  | Hysteria2 stale session `open_bi` retry | language-neutral | Both Hysteria2 references return any `OpenStream()` error without clearing the cached session or retrying: `mihomo` `v1.19.33` (`adapter/outbound/hysteria2.go:92-98`) delegates to `sing-quic 20260904234848` (`hysteria2/client.go:581-594`), and `sing-box` `v1.15.0-alpha.13` delegates to `sagernet/sing-quic` (`hysteria2/client.go:627-643`). Concord intentionally retries once via the helper `crates/proxy/src/quic.rs` (`open_bi`) shared with Hysteria v1: quinn's `open_bi` waits for stream credit and errors only once the connection has terminated (`vendor/quinn/src/connection.rs:724-748`), so a request parked on or handed a closing cached session fails before any request bytes are written; forgetting only that session by pointer identity and retrying once within the remaining dial deadline recovers transparently with no duplicate application request and no wire change, matching `mihomo` Hysteria v1's permanent-error reconnect (`transport/hysteria/core/client.go:155-185`). If the retry fails or the dial deadline is already spent after the first `open_bi` error, that underlying `open_bi` error is returned; if the caller's deadline expires while waiting for stream credit on a live session, `TimedOut` is returned without forgetting it. Other QUIC outbounds without a retry in their reference do not share this helper (for example, ShadowQUIC follows `mihomo` `transport/shadowquic/client.go:97-138` and does not retry). `connect_retries_once_when_cached_session_closes_before_open_bi`, `connect_retry_does_not_evict_concurrently_replaced_session`, `connect_preserves_error_when_retry_open_bi_also_fails` and `connect_respects_dial_deadline_on_open_bi_retry_and_wait` hold it. | None (behaviour, no performance effect) |
-@@ -1235,7 +1229,7 @@ each row's value to the code.
+@@ -1257,7 +1251,7 @@ each row's value to the code.
  | `dns::scripted::SCRIPT_CACHE_SIZE` | 4096 | O | Each of the two caches of `dns` script results, the answers with a `ttl` keyed by script and domain and the replies of the servers a script names keyed also by record type (`crates/dns/src/scripted.rs:42`), keeps up to 4096 entries (`:51-52`) until their TTL ends or the scripts change. Taking a device to resolve a few hundred to a few thousand distinct names a day, 4096 leaves room for the live entries; a smaller cache reruns scripts or asks servers again more often, a larger one keeps more replies. An evicted entry may cost the script run again under the script slots and timeout, or the server it named queried again, depending on which cache lost it (`crates/dns/src/enhance.rs:170-186`, `crates/dns/src/scripted.rs:200`). Replies differ in size (`:189`), so this bounds entries, not bytes. |
  | `dns::system::REFRESH` | 300 s | B | mihomo re-reads system DNS servers after SystemDnsFlushTime = 5 min (`dns/system.go:16`); Concord 300 s matches. |
  | `engine::dns_server::FIRST_QUERY_TIMEOUT` | 2 s | B | mihomo's DNS listener is a miekg/dns Server (`dns/server.go:126`) whose first TCP frame read uses `dnsTimeout = 2 s` (`miekg/dns@v1.1.63/client.go:16`, used at `server.go:457,577,597-599`); Concord 2 s matches. |
@@ -49,7 +49,7 @@ index 69f9b019..8a56efd8 100644
  | `engine::dns_server::MAX_TCP_QUERIES` | 128 | B | mihomo's DNS listener is a miekg/dns Server (`dns/server.go:126`) that caps queries per TCP connection at `maxTCPQueries = 128` (`miekg/dns@v1.1.63/server.go:18`, used at `:579-584`); Concord 128 matches. |
  | `engine::dns_server::STREAM_IDLE` | 8 s | B | mihomo's DNS listener is a miekg/dns Server (`dns/server.go:126`) whose TCP idle timeout defaults to tcpIdleTimeout = 8 s (`miekg/dns@v1.1.63/client.go:17`, used at `server.go:572`); Concord 8 s matches. |
  | `engine::dns_server::STREAM_WRITE_TIMEOUT` | 2 s | B | Analogue: mihomo's DNS listener is a miekg/dns Server (`dns/server.go:126`) whose `Server.WriteTimeout` field documents a default of 2 s (`miekg/dns@v1.1.63/server.go:218-219`, matching `dnsTimeout` at `client.go:16`) though miekg's TCP write path (`server.go:781-789`) does not call `SetWriteDeadline`; Concord actually enforces this 2 s write deadline (see Deliberate Differences). |
-@@ -1540,6 +1534,7 @@ each row's value to the code.
+@@ -1563,6 +1557,7 @@ each row's value to the code.
  | `proxy::anytls::session::CONTROL_WRITE_TIMEOUT` | 5 s | B | sing-anytls `580984e4` sets a 5 s socket write deadline before acquiring write access (`anytls.go:44`, `session.go:544-558`). Lock acquisition itself waits for write access or session closure (`session.go:464-470`). Concord enforces one 5 s absolute deadline from submission (or stream drop for FIN) across queue wait and wire flush or shutdown (`crates/proxy/src/anytls/writer.rs`, `send_control`, `write_control`). |
  | `proxy::anytls::session::OUT_QUEUE` | 1 | B | sing-anytls writes a frame synchronously under the session's one-slot write lock (`session.go:78`, `:446`, `:477`), as mihomo writes under connLock (`transport/anytls/session/session.go:445-447`): a writer waits for the frame before it. One queued frame, with the writer waiting for a slot, is the same back-pressure. |
  | `proxy::anytls::session::SYNACK_DEADLINE` | 3 s | B | Client stream-open watchdog: 3 s from the second stream onwards for peer version >= 2: `sing-anytls` `580984e4` `streamOpenTimeout = 3 * time.Second` (`anytls.go:43`, `session.go:188-202`) and mihomo `transport/anytls/session/session.go:148` (`util.NewDeadlineWatcher(time.Second*3, ...)`); distinct from `CONTROL_WRITE_TIMEOUT`. Concord ignores zero and saturates positive versions to `u8::MAX` by local choice (F526); sing-anytls converts to `uint32` (`session.go:399-403`). |
@@ -58,10 +58,10 @@ index 69f9b019..8a56efd8 100644
  | `proxy::dgram::stream::MAX_QUEUED` | 65536 | C | sing writes each frame synchronously (`common/uot/conn.go::WritePacket`), a backlog of one frame; one frame is at most its 2-byte length, 65535 bytes (`common/uot/conn.go:138`), so a send waits once a frame's worth is queued. |
  | `proxy::dgram::stream::MAX_READ_BUFFER` | 131072 | C | A frame carries a 2-byte length (sing `common/uot/conn.go:138`), so it is at most 65535 bytes plus its header; the read buffer doubles from INITIAL_READ_BUFFER until one fits, and the first power of two above that is 2 x 65536. |
 diff --git a/Cargo.lock b/Cargo.lock
-index 3ab20e53..8da9df94 100644
+index 5dba21ba..eca7ece5 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -5257,8 +5257,6 @@ dependencies = [
+@@ -5274,8 +5274,6 @@ dependencies = [
  [[package]]
  name = "ssh-key"
  version = "0.7.0-rc.11"
@@ -71,10 +71,10 @@ index 3ab20e53..8da9df94 100644
   "argon2",
   "bcrypt-pbkdf",
 diff --git a/Cargo.toml b/Cargo.toml
-index 6c8fc3d0..e1cae0b1 100644
+index 3b625f80..0f09bf15 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -33,7 +33,7 @@ members = [
+@@ -34,7 +34,7 @@ members = [
      "tools/bench",
      "xtask",
  ]
@@ -83,7 +83,7 @@ index 6c8fc3d0..e1cae0b1 100644
  
  [workspace.package]
  version = "0.1.0"
-@@ -333,6 +333,7 @@ tun-rs = { path = "vendor/tun-rs" }
+@@ -338,6 +338,7 @@ tun-rs = { path = "vendor/tun-rs" }
  quinn = { path = "vendor/quinn" }
  quinn-proto = { path = "vendor/quinn-proto" }
  shadowsocks = { path = "vendor/shadowsocks" }
@@ -574,7 +574,7 @@ index 690d8774..37dfa117 100644
          &self.bus
      }
 diff --git a/crates/api/src/control/config.rs b/crates/api/src/control/config.rs
-index 1f64026f..d54be959 100644
+index a80438f5..f8c14b01 100644
 --- a/crates/api/src/control/config.rs
 +++ b/crates/api/src/control/config.rs
 @@ -56,6 +56,16 @@ impl Control {
@@ -688,12 +688,12 @@ index 74a75836..b8860e85 100644
          assert_eq!(fast_groups, slow_groups);
          assert_eq!(fast_nodes, slow_nodes);
 diff --git a/crates/api/tests/behaviour.rs b/crates/api/tests/behaviour.rs
-index 2371c1f3..1c679425 100644
+index 6db04445..743105a8 100644
 --- a/crates/api/tests/behaviour.rs
 +++ b/crates/api/tests/behaviour.rs
-@@ -3197,3 +3197,55 @@ async fn a_warning_says_which_key_and_which_node_it_is_about() {
-     assert!(found.message.starts_with("w: "), "{}", found.message);
-     rig.finish().await;
+@@ -3403,3 +3403,55 @@ fn memory_stats_accept_legacy_rss_and_optional_views() {
+     let accepted = objects.map(|raw| serde_json::from_str::<CoreStatsParams>(raw).ok());
+     assert_eq!(accepted, [None, None]);
  }
 +
 +#[tokio::test]
@@ -774,10 +774,10 @@ index 7a164909..40c0b1f4 100644
  
  impl<S: AsyncRead + Unpin, R: ReadLayer> AsyncRead for HeadRead<S, R> {
 diff --git a/crates/common/src/lib.rs b/crates/common/src/lib.rs
-index 2eeb8b67..64c57cd8 100644
+index c08cdb96..ca0e4aa0 100644
 --- a/crates/common/src/lib.rs
 +++ b/crates/common/src/lib.rs
-@@ -104,7 +104,7 @@ pub use outbound::{
+@@ -106,7 +106,7 @@ pub use outbound::{
      OutboundKind, SockOpts, SocketFactory, arrange, candidates,
  };
  #[cfg(feature = "io")]
@@ -785,12 +785,12 @@ index 2eeb8b67..64c57cd8 100644
 +pub use owned_tcp::{Guarded, OwnedTcp, TcpRead, TcpWrite};
  #[cfg(feature = "io")]
  pub use packet::{
-     Datagram, PacketBuf, PacketSession, RecvBatch, SendFuture, UdpPayload, recv_packet, send_packet,
+     Datagram, PacketBuf, PacketSession, RecvBatch, SendFuture, UdpIp, UdpPayload, recv_packet,
 diff --git a/crates/common/src/outbound.rs b/crates/common/src/outbound.rs
-index 47f2ad2e..a350c1a7 100644
+index 2ebaf5a2..d2873c61 100644
 --- a/crates/common/src/outbound.rs
 +++ b/crates/common/src/outbound.rs
-@@ -405,6 +405,7 @@ pub struct DialEnv {
+@@ -418,6 +418,7 @@ pub struct DialEnv {
      /// A node's own value overrides these.
      pub sock_opts: SockOpts,
      pub tcp_concurrent: bool,
@@ -942,7 +942,7 @@ index d5e6f063..79fc5377 100644
 +    }
  }
 diff --git a/crates/common/src/serve.rs b/crates/common/src/serve.rs
-index 00ab0ce2..43b3b882 100644
+index 6d706105..37d950e7 100644
 --- a/crates/common/src/serve.rs
 +++ b/crates/common/src/serve.rs
 @@ -13,7 +13,7 @@ use std::time::Duration;
@@ -963,10 +963,10 @@ index 00ab0ce2..43b3b882 100644
      pub local: SocketAddr,
  }
 diff --git a/crates/config/src/dns.rs b/crates/config/src/dns.rs
-index 6b531068..2c86201c 100644
+index 644d523d..73d64ef4 100644
 --- a/crates/config/src/dns.rs
 +++ b/crates/config/src/dns.rs
-@@ -460,6 +460,7 @@ pub struct DnsConfig {
+@@ -497,6 +497,7 @@ pub struct DnsConfig {
      pub cache_algorithm: CacheAlgorithm,
      pub cache_max_size: i32,
      pub fake_ip_range6: Option<IpCidr>,
@@ -974,7 +974,18 @@ index 6b531068..2c86201c 100644
      pub proxy_server_nameserver_policy: Vec<PolicyEntry>,
      pub listen: String,
      pub listen_routing_mark: u32,
-@@ -571,9 +572,22 @@ impl DnsConfig {
+@@ -579,9 +580,7 @@ impl DnsConfig {
+     fn read_fake_ip(&mut self, f: &mut Fields<'_>, ipv6: bool) -> Result<()> {
+         self.fake_ip_range = fake_ip_range(&f.string("fake-ip-range")?, "fake-ip-range", true)?;
+         let range6 = f.string("fake-ip-range6")?;
+-        if ipv6 {
+-            self.fake_ip_range6 = fake_ip_range(&range6, "fake-ip-range6", false)?;
+-        }
++        self.read_ipv6_fake_range(&range6, ipv6)?;
+         self.fake_ip_filter = f.strings("fake-ip-filter")?;
+         if self.enhanced_mode == EnhancedMode::FakeIp {
+             if self.fake_ip_filter_mode == FakeIpFilterMode::Rule {
+@@ -645,9 +644,22 @@ impl DnsConfig {
          Ok(DnsConfig::read(map, ipv6)?.0)
      }
  
@@ -1000,26 +1011,7 @@ index 6b531068..2c86201c 100644
      pub fn read(map: &Map, ipv6: bool) -> Result<(DnsConfig, Vec<Ignored>)> {
          let defaults = dns_defaults();
          let mut notes = Vec::new();
-@@ -656,16 +670,13 @@ impl DnsConfig {
-             }
-         }
-         dns.fake_ip_range = fake_ip_range(&f.string("fake-ip-range")?, "fake-ip-range", true)?;
--        let range6 = f.string("fake-ip-range6")?;
--        if ipv6 {
--            dns.fake_ip_range6 = fake_ip_range(&range6, "fake-ip-range6", false)?;
--        }
-+        dns.read_ipv6_fake_range(&f.string("fake-ip-range6")?, ipv6)?;
-         dns.fake_ip_filter = f.strings("fake-ip-filter")?;
-         if dns.enhanced_mode == EnhancedMode::FakeIp {
-             if dns.fake_ip_filter_mode == FakeIpFilterMode::Rule {
-                 dns.fake_ip_filter_rules = fake_ip_rules(&dns.fake_ip_filter)?;
-             }
--            if dns.fake_ip_range.is_none() && dns.fake_ip_range6.is_none() {
-+            if dns.fake_ip_range.is_none() && (!ipv6 || !dns.ipv6 || dns.fake_ip_range6.is_none()) {
-                 return Err(ConfigError::new(
-                     "disallow `fake-ip-range` and `fake-ip-range6` both empty with fake-ip mode",
-                 ));
-@@ -753,6 +764,17 @@ mod tests {
+@@ -815,6 +827,17 @@ mod tests {
          assert!(DnsConfig::from_map(&map, true).is_err());
      }
  
@@ -1221,7 +1213,7 @@ index 401798eb..93829332 100644
              );
          }
 diff --git a/crates/controller/src/routes.rs b/crates/controller/src/routes.rs
-index b7c34aac..6788c1b0 100644
+index 8bc6b926..9cc3d26d 100644
 --- a/crates/controller/src/routes.rs
 +++ b/crates/controller/src/routes.rs
 @@ -42,6 +42,7 @@ impl Routes {
@@ -1233,7 +1225,7 @@ index b7c34aac..6788c1b0 100644
                  "version": format!("v{}", self.control.info().server.version),
              })),
 diff --git a/crates/controller/tests/routes.rs b/crates/controller/tests/routes.rs
-index edfea712..d815ab69 100644
+index 75dd4907..65076902 100644
 --- a/crates/controller/tests/routes.rs
 +++ b/crates/controller/tests/routes.rs
 @@ -348,6 +348,28 @@ async fn a_core_on_its_own_takes_the_allowed_origins_from_its_profile() {
@@ -1645,10 +1637,10 @@ index edfea712..d815ab69 100644
      let connections = rig.call("GET", "/connections", None).await.json();
      for key in ["downloadTotal", "uploadTotal", "connections", "memory"] {
 diff --git a/crates/dns/src/build.rs b/crates/dns/src/build.rs
-index 475cb562..53192600 100644
+index cf2669cd..eff5dc57 100644
 --- a/crates/dns/src/build.rs
 +++ b/crates/dns/src/build.rs
-@@ -251,14 +251,11 @@ fn skipper(config: &DnsConfig, rules: &dyn RuleEnv) -> Result<Skipper, DnsError>
+@@ -274,14 +274,11 @@ fn skipper(config: &DnsConfig, rules: &dyn RuleEnv) -> Result<Skipper, DnsError>
  
  fn enhancer(
      config: &DnsConfig,
@@ -1664,7 +1656,7 @@ index 475cb562..53192600 100644
      // The previous resolver keeps answering until this one is installed: one pool for both,
      // or its later addresses are handed out again here.
      let pool = |range, old: Option<&Arc<FakeIpPool>>| {
-@@ -268,7 +265,13 @@ fn enhancer(
+@@ -291,7 +288,13 @@ fn enhancer(
              _ => Arc::new(new),
          })
      };
@@ -1679,22 +1671,33 @@ index 475cb562..53192600 100644
      match config.enhanced_mode {
          EnhancedMode::Normal => return Ok(enhancer),
          EnhancedMode::RedirHost => enhancer.mode = DnsMode::RedirHost,
-@@ -279,8 +282,12 @@ fn enhancer(
+@@ -301,11 +304,22 @@ fn enhancer(
+             enhancer.fake_ttl = config.fake_ip_ttl.max(1);
              let old4 = previous.and_then(|old| old.enhancer.pool4.as_ref());
              let old6 = previous.and_then(|old| old.enhancer.pool6.as_ref());
-             enhancer.pool4 = config.fake_ip_range.map(|r| pool(r, old4)).transpose()?;
--            if ipv6 {
--                enhancer.pool6 = config.fake_ip_range6.map(|r| pool(r, old6)).transpose()?;
+-            let (v4, v6) = config
+-                .fake_ip_ranges(ipv6)
++            let (v4, _) = config
++                .fake_ip_ranges(live_ipv6)
+                 .map_err(|err| DnsError::config(err.to_string()))?;
+             enhancer.pool4 = v4.map(|r| pool(r, old4)).transpose()?;
+-            enhancer.pool6 = v6.map(|r| pool(r, old6)).transpose()?;
 +            if config.ipv6 {
 +                match config.fake_ip_range6.map(|r| pool(r, old6)).transpose() {
 +                    Ok(pool6) => enhancer.pool6 = pool6,
 +                    Err(err) if !live_ipv6 => enhancer.pool6_error = Some(err),
 +                    Err(err) => return Err(err),
 +                }
-             }
-             if enhancer.pool4.is_none() && enhancer.pool6.is_none() {
-                 return Err(DnsError::config(
-@@ -378,9 +385,8 @@ impl Resolver {
++            }
++            if enhancer.pool4.is_none() && enhancer.pool6.is_none() {
++                return Err(DnsError::config(
++                    "disallow `fake-ip-range` and `fake-ip-range6` both empty with fake-ip mode",
++                ));
++            }
+         }
+     }
+     Ok(enhancer.with_mapping())
+@@ -381,9 +395,8 @@ impl Resolver {
              Group::new(parts, Arc::clone(events))
          };
  
@@ -1706,13 +1709,13 @@ index 475cb562..53192600 100644
  
          if !config.enable {
 diff --git a/crates/dns/src/engine.rs b/crates/dns/src/engine.rs
-index 31f4a218..85d073e4 100644
+index 6cf0f381..eb339dee 100644
 --- a/crates/dns/src/engine.rs
 +++ b/crates/dns/src/engine.rs
-@@ -88,6 +88,10 @@ pub struct Resolver {
- }
+@@ -143,6 +143,10 @@ impl Resolver {
+         }
+     }
  
- impl Resolver {
 +    pub fn check_ipv6_enable(&self) -> Result<(), &crate::DnsError> {
 +        self.enhancer.pool6_error.as_ref().map_or(Ok(()), Err)
 +    }
@@ -1720,7 +1723,7 @@ index 31f4a218..85d073e4 100644
      pub fn set_ipv6(&self, enabled: bool) {
          self.ipv6.store(enabled, Ordering::Relaxed);
          if let Some(own) = &self.own {
-@@ -112,7 +116,10 @@ impl Resolver {
+@@ -167,7 +171,10 @@ impl Resolver {
      }
  
      pub fn is_fake_ip(&self, ip: IpAddr) -> bool {
@@ -1732,7 +1735,7 @@ index 31f4a218..85d073e4 100644
      }
  
      pub fn is_exist_fake_ip(&self, ip: IpAddr) -> bool {
-@@ -120,7 +127,9 @@ impl Resolver {
+@@ -175,7 +182,9 @@ impl Resolver {
      }
  
      pub fn is_fake_broadcast_ip(&self, ip: IpAddr) -> bool {
@@ -1744,7 +1747,7 @@ index 31f4a218..85d073e4 100644
  
      pub fn fake_ip_reverse(&self, ip: IpAddr) -> Option<Host> {
 diff --git a/crates/dns/src/enhance.rs b/crates/dns/src/enhance.rs
-index 4db7ae79..9ac70b3d 100644
+index e07f2eb6..7ed71c78 100644
 --- a/crates/dns/src/enhance.rs
 +++ b/crates/dns/src/enhance.rs
 @@ -1,6 +1,7 @@
@@ -1753,9 +1756,9 @@ index 4db7ae79..9ac70b3d 100644
  use std::sync::Mutex;
 +use std::sync::atomic::Ordering;
  
+ use concord_common::dial::DnsHop;
  use concord_common::query_trail::traced;
- use concord_common::scripts::DnsScriptAnswer;
-@@ -31,6 +32,7 @@ pub(crate) struct Enhancer {
+@@ -33,6 +34,7 @@ pub(crate) struct Enhancer {
      pub mode: DnsMode,
      pub pool4: Option<Arc<FakeIpPool>>,
      pub pool6: Option<Arc<FakeIpPool>>,
@@ -1763,7 +1766,7 @@ index 4db7ae79..9ac70b3d 100644
      pub skipper: Option<Skipper>,
      pub fake_ttl: u32,
      pub mapping: Option<Mutex<Mapping>>,
-@@ -44,6 +46,7 @@ impl Enhancer {
+@@ -46,6 +48,7 @@ impl Enhancer {
              mode: DnsMode::Normal,
              pool4: None,
              pool6: None,
@@ -1771,7 +1774,7 @@ index 4db7ae79..9ac70b3d 100644
              skipper: None,
              fake_ttl: 1,
              mapping: None,
-@@ -106,6 +109,10 @@ impl Enhancer {
+@@ -152,6 +155,10 @@ pub(crate) enum Origin {
  }
  
  impl Resolver {
@@ -1781,8 +1784,8 @@ index 4db7ae79..9ac70b3d 100644
 +
      /// The server-side handler chain of mihomo: hosts, mesh, fake-ip, mapping, then
      /// the resolver.
-     pub(crate) async fn serve(&self, req: &Message, initiator: Initiator) -> io::Result<Message> {
-@@ -282,14 +289,16 @@ impl Resolver {
+     pub(crate) async fn serve(&self, req: &Message, origin: Origin) -> io::Result<Message> {
+@@ -329,14 +336,16 @@ impl Resolver {
                  };
                  msg::a_record(&query.name, FAKE_RECORD_TTL, ip)
              }
@@ -1801,16 +1804,16 @@ index 4db7ae79..9ac70b3d 100644
              _ => return None,
          };
          let mut resp = msg::empty_answer(req);
-@@ -317,7 +326,7 @@ impl Resolver {
-     async fn resolve_asked(&self, asked: &Asked<'_>, initiator: Initiator) -> io::Result<Message> {
+@@ -364,7 +373,7 @@ impl Resolver {
+     async fn resolve_asked(&self, asked: &Asked<'_>, origin: Origin) -> io::Result<Message> {
          let req = asked.message();
          let qtype = asked.query().query_type;
 -        if !self.enhancer.ipv6 && qtype == RecordType::AAAA {
 +        if !self.answers_ipv6() && qtype == RecordType::AAAA {
              return Ok(msg::empty_answer(req));
          }
-         let group: &Arc<Group> = &self.main;
-@@ -325,7 +334,7 @@ impl Resolver {
+         let mut resp = match origin {
+@@ -381,7 +390,7 @@ impl Resolver {
          let rcode = resp.metadata.response_code;
          msg::set_reply(&mut resp, req, rcode);
          resp.metadata.authoritative = true;
@@ -1820,65 +1823,10 @@ index 4db7ae79..9ac70b3d 100644
          }
          Ok(resp)
 diff --git a/crates/dns/src/fakeip.rs b/crates/dns/src/fakeip.rs
-index 02aed78f..a189d0f2 100644
+index 28eb9800..4a870dfd 100644
 --- a/crates/dns/src/fakeip.rs
 +++ b/crates/dns/src/fakeip.rs
-@@ -70,22 +70,8 @@ impl FakeIpPool {
-     }
- 
-     pub fn with_size(network: IpCidr, size: usize) -> Result<Self, DnsError> {
-+        let (gateway, first, last) = Self::range(network)?;
-         let v6 = !network.is_ipv4();
--        let width: u32 = if v6 { 128 } else { 32 };
--        let prefix = u32::from(network.prefix).min(width);
--        let host_bits = width - prefix;
--        let span = if host_bits >= 128 {
--            u128::MAX
--        } else {
--            (1u128 << host_bits) - 1
--        };
--        let base = to_bits(network.addr) & !span;
--        let gateway = base.saturating_add(1);
--        let first = gateway.saturating_add(3);
--        let last = base | span;
--        if first >= last {
--            return Err(DnsError::config("ipnet don't have valid ip"));
--        }
-         Ok(FakeIpPool {
-             v6,
-             network,
-@@ -104,6 +90,30 @@ impl FakeIpPool {
-         })
-     }
- 
-+    pub fn validate_range(network: IpCidr) -> Result<(), DnsError> {
-+        Self::range(network).map(drop)
-+    }
-+
-+    fn range(network: IpCidr) -> Result<(u128, u128, u128), DnsError> {
-+        let v6 = !network.is_ipv4();
-+        let width: u32 = if v6 { 128 } else { 32 };
-+        let prefix = u32::from(network.prefix).min(width);
-+        let host_bits = width - prefix;
-+        let span = if host_bits >= 128 {
-+            u128::MAX
-+        } else {
-+            (1u128 << host_bits) - 1
-+        };
-+        let base = to_bits(network.addr) & !span;
-+        let gateway = base.saturating_add(1);
-+        let first = gateway.saturating_add(3);
-+        let last = base | span;
-+        if first >= last {
-+            return Err(DnsError::config("ipnet don't have valid ip"));
-+        }
-+        Ok((gateway, first, last))
-+    }
-+
-     pub fn gateway(&self) -> IpAddr {
-         from_bits(self.gateway, self.v6)
-     }
-@@ -116,6 +126,13 @@ impl FakeIpPool {
+@@ -113,6 +113,13 @@ impl FakeIpPool {
          self.network
      }
  
@@ -1912,7 +1860,7 @@ index 29dbbe19..85a62fbf 100644
                  kept.answers.remove(&key);
              }
 diff --git a/crates/dns/src/tests/mod.rs b/crates/dns/src/tests/mod.rs
-index 34c58e4a..35889b28 100644
+index f24b2513..662d9ccc 100644
 --- a/crates/dns/src/tests/mod.rs
 +++ b/crates/dns/src/tests/mod.rs
 @@ -855,6 +855,45 @@ fn first_a(message: &Message) -> Option<IpAddr> {
@@ -1962,7 +1910,7 @@ index 34c58e4a..35889b28 100644
  fn a_replacing_resolver_shares_a_pool_only_where_it_allocates_alike() {
      let cfg = fake_ip_config("udp://127.0.0.1:53".to_string());
 diff --git a/crates/dns/src/tests/scripts.rs b/crates/dns/src/tests/scripts.rs
-index 1cc4a70a..c8c53cac 100644
+index 8dd30f85..e6635557 100644
 --- a/crates/dns/src/tests/scripts.rs
 +++ b/crates/dns/src/tests/scripts.rs
 @@ -90,7 +90,10 @@ async fn a_script_s_addresses_answer_and_are_kept_for_their_ttl_with_one_run_for
@@ -1978,7 +1926,7 @@ index 1cc4a70a..c8c53cac 100644
  }
  
 diff --git a/crates/engine/src/apply/env.rs b/crates/engine/src/apply/env.rs
-index 5431959d..f0377332 100644
+index 2559b851..d14bf44e 100644
 --- a/crates/engine/src/apply/env.rs
 +++ b/crates/engine/src/apply/env.rs
 @@ -100,6 +100,7 @@ pub(super) fn tailscale_spec(
@@ -2006,11 +1954,11 @@ index 5431959d..f0377332 100644
          mesh: mesh.clone(),
      })
 diff --git a/crates/engine/src/dns_server.rs b/crates/engine/src/dns_server.rs
-index 91c4e23b..0e11c489 100644
+index f9b556d7..fbdb9665 100644
 --- a/crates/engine/src/dns_server.rs
 +++ b/crates/engine/src/dns_server.rs
 @@ -6,20 +6,19 @@ use std::time::Duration;
- use arc_swap::ArcSwap;
+ use arc_swap::{ArcSwap, ArcSwapOption};
  use concord_common::quota::Quota;
  use concord_common::{Initiator, Tasks};
 -use concord_config::net::listen_address;
@@ -2033,11 +1981,12 @@ index 91c4e23b..0e11c489 100644
  
  fn admission_quota() -> Arc<Quota> {
      // Matches `FdPressure`'s 3/4 RLIMIT_NOFILE ceiling on Unix; `None` on Windows
-@@ -35,11 +34,11 @@ fn admission_quota() -> Arc<Quota> {
+@@ -35,12 +34,12 @@ fn admission_quota() -> Arc<Quota> {
  /// by the rules is dialed with that config's nodes, rules and mode, whatever config takes
  /// over meanwhile.
  pub(crate) struct DnsServer {
 -    address: String,
+     endpoint: Arc<ArcSwapOption<SocketAddr>>,
 +    address: SocketAddr,
      mark: u32,
      config: Arc<ArcSwap<Runtime>>,
@@ -2047,7 +1996,7 @@ index 91c4e23b..0e11c489 100644
  }
  
  impl Drop for DnsServer {
-@@ -48,6 +47,9 @@ impl Drop for DnsServer {
+@@ -50,6 +49,9 @@ impl Drop for DnsServer {
      }
  }
  
@@ -2057,7 +2006,7 @@ index 91c4e23b..0e11c489 100644
  fn bound_socket(addr: SocketAddr, ty: Type, protocol: Protocol, mark: u32) -> io::Result<Socket> {
      let socket = Socket::new(Domain::for_address(addr), ty, Some(protocol))?;
      if mark != 0 {
-@@ -60,48 +62,102 @@ fn bound_socket(addr: SocketAddr, ty: Type, protocol: Protocol, mark: u32) -> io
+@@ -62,52 +64,111 @@ fn bound_socket(addr: SocketAddr, ty: Type, protocol: Protocol, mark: u32) -> io
      Ok(socket)
  }
  
@@ -2067,6 +2016,7 @@ index 91c4e23b..0e11c489 100644
 -        mark: u32,
 -        config: Arc<Runtime>,
 -        tasks: &Tasks,
+-        endpoint: Arc<ArcSwapOption<SocketAddr>>,
 -    ) -> io::Result<Self> {
 -        let addr = listen_address(address).ok_or(io::ErrorKind::InvalidInput)?;
 +pub(crate) struct BoundDns {
@@ -2094,7 +2044,14 @@ index 91c4e23b..0e11c489 100644
 +        })
 +    }
  
-+    pub fn start(self, config: Arc<Runtime>, tasks: &Tasks) -> DnsServer {
+-        // A new runtime can already be looking names up while the old listener is serving.
+-        endpoint.store((addr.port() != 0).then(|| Arc::new(addr)));
++    pub fn start(
++        self,
++        config: Arc<Runtime>,
++        tasks: &Tasks,
++        endpoint: Arc<ArcSwapOption<SocketAddr>>,
++    ) -> DnsServer {
 +        let Self {
 +            address,
 +            mark,
@@ -2123,7 +2080,9 @@ index 91c4e23b..0e11c489 100644
 +            tasks.clone(),
 +            running.clone(),
 +        )));
++        endpoint.store((address.port() != 0).then(|| Arc::new(address)));
 +        DnsServer {
+             endpoint,
 +            address,
              mark,
              config,
@@ -2146,47 +2105,49 @@ index 91c4e23b..0e11c489 100644
 +        mark: u32,
 +        config: Arc<Runtime>,
 +        tasks: &Tasks,
++        endpoint: Arc<ArcSwapOption<SocketAddr>>,
 +    ) -> io::Result<Self> {
-+        Ok(BoundDns::bind(address, mark, tasks)?.start(config, tasks))
++        Ok(BoundDns::bind(address, mark, tasks)?.start(config, tasks, endpoint))
 +    }
 +
 +    #[cfg(test)]
 +    pub fn address(&self) -> SocketAddr {
 +        self.address
-+    }
-+
+     }
+ 
+-    pub fn address(&self) -> &str {
+-        &self.address
 +    pub fn overlaps(&self, address: SocketAddr) -> bool {
 +        self.address.port() == address.port()
 +            && (self.address == address
 +                || self.address.ip().is_unspecified()
 +                || address.ip().is_unspecified())
-+    }
-+
-+    pub fn settings(&self) -> (SocketAddr, u32, Arc<Runtime>) {
-+        (self.address, self.mark, self.config.load_full())
-     }
- 
--    pub fn address(&self) -> &str {
--        &self.address
-+    pub fn matches(&self, address: SocketAddr, mark: u32) -> bool {
-+        !self.stop.is_cancelled() && self.address == address && self.mark == mark
      }
  
 -    pub fn mark(&self) -> u32 {
 -        self.mark
++    pub fn settings(&self) -> (SocketAddr, u32, Arc<Runtime>) {
++        (self.address, self.mark, self.config.load_full())
++    }
++
++    pub fn matches(&self, address: SocketAddr, mark: u32) -> bool {
++        !self.stop.is_cancelled() && self.address == address && self.mark == mark
++    }
++
 +    pub fn redirect_families(&self) -> (bool, bool) {
 +        let wildcard = self.address.ip().is_unspecified() && self.address.port() != 0;
 +        (wildcard, wildcard && self.address.is_ipv6())
 +    }
 +
 +    pub async fn stop(&self) {
++        self.endpoint.store(None);
 +        self.stop.cancel();
 +        self.running.close();
 +        self.running.wait().await;
      }
  
      pub fn set_config(&self, config: Arc<Runtime>) {
-@@ -110,8 +166,13 @@ impl DnsServer {
+@@ -116,8 +177,13 @@ impl DnsServer {
  }
  
  /// Runs on `tasks`, whose stop is the server's, as are the answers it starts.
@@ -2202,7 +2163,7 @@ index 91c4e23b..0e11c489 100644
  }
  
  async fn serve_udp_with_quota(
-@@ -119,6 +180,7 @@ async fn serve_udp_with_quota(
+@@ -125,6 +191,7 @@ async fn serve_udp_with_quota(
      config: Arc<ArcSwap<Runtime>>,
      tasks: Tasks,
      quota: Arc<Quota>,
@@ -2210,7 +2171,7 @@ index 91c4e23b..0e11c489 100644
  ) {
      let mut buf = vec![0u8; MAX_DATAGRAM];
      loop {
-@@ -134,7 +196,7 @@ async fn serve_udp_with_quota(
+@@ -140,7 +207,7 @@ async fn serve_udp_with_quota(
          };
          let config = config.load_full();
          let socket: Weak<UdpSocket> = Arc::downgrade(&socket);
@@ -2219,7 +2180,7 @@ index 91c4e23b..0e11c489 100644
              let _permit = permit;
              let answer = match admit(&query) {
                  Admission::Ignore => return,
-@@ -144,7 +206,7 @@ async fn serve_udp_with_quota(
+@@ -150,7 +217,7 @@ async fn serve_udp_with_quota(
              if let (Some(answer), Some(socket)) = (answer, socket.upgrade()) {
                  let _ = socket.send_to(&answer, peer).await;
              }
@@ -2228,7 +2189,7 @@ index 91c4e23b..0e11c489 100644
      }
  }
  
-@@ -153,8 +215,9 @@ async fn serve_tcp(
+@@ -159,8 +226,9 @@ async fn serve_tcp(
      stop: CancellationToken,
      config: Arc<ArcSwap<Runtime>>,
      tasks: Tasks,
@@ -2239,7 +2200,7 @@ index 91c4e23b..0e11c489 100644
  }
  
  async fn serve_tcp_with_quota(
-@@ -163,6 +226,7 @@ async fn serve_tcp_with_quota(
+@@ -169,6 +237,7 @@ async fn serve_tcp_with_quota(
      config: Arc<ArcSwap<Runtime>>,
      tasks: Tasks,
      quota: Arc<Quota>,
@@ -2247,7 +2208,7 @@ index 91c4e23b..0e11c489 100644
  ) {
      concord_inbound::accept_loop(listener, stop, |stream, _| {
          if config.load().platform.fd_pressure() {
-@@ -174,10 +238,10 @@ async fn serve_tcp_with_quota(
+@@ -180,10 +249,10 @@ async fn serve_tcp_with_quota(
              return;
          };
          let config = config.clone();
@@ -2260,7 +2221,7 @@ index 91c4e23b..0e11c489 100644
      })
      .await;
  }
-@@ -396,7 +460,13 @@ mod tests {
+@@ -402,7 +471,13 @@ mod tests {
              let stop = stop.clone();
              async move {
                  let _ = stop
@@ -2275,7 +2236,7 @@ index 91c4e23b..0e11c489 100644
                      .await;
              }
          });
-@@ -478,6 +548,7 @@ mod tests {
+@@ -484,6 +559,7 @@ mod tests {
              config,
              tasks,
              quota,
@@ -2283,27 +2244,20 @@ index 91c4e23b..0e11c489 100644
          ));
  
          // 1. Under FdPressure, accepted TCP connection is closed immediately (even if a valid query is sent).
-@@ -678,8 +749,13 @@ mod tests {
-             tokio::runtime::Handle::current(),
-         );
+@@ -686,7 +762,7 @@ mod tests {
          let port = concord_test_support::port_to_bind_later();
--        let server =
--            DnsServer::start(&format!("127.0.0.1:{port}"), 0, config.load_full(), &tasks).unwrap();
-+        let server = DnsServer::start(
+         let endpoint = Arc::new(ArcSwapOption::empty());
+         let server = DnsServer::start(
+-            &format!("127.0.0.1:{port}"),
 +            (Ipv4Addr::LOCALHOST, port).into(),
-+            0,
-+            config.load_full(),
-+            &tasks,
-+        )
-+        .unwrap();
-         let clients: Vec<_> = (0..64)
-             .map(|_| std::net::TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap())
-             .collect();
+             0,
+             config.load_full(),
+             &tasks,
 diff --git a/crates/engine/src/engine.rs b/crates/engine/src/engine.rs
-index af78dd92..faa58e95 100644
+index 6cbe2add..e15832aa 100644
 --- a/crates/engine/src/engine.rs
 +++ b/crates/engine/src/engine.rs
-@@ -59,6 +59,7 @@ mod proxies;
+@@ -58,6 +58,7 @@ mod proxies;
  mod reconcile;
  mod resource_ops;
  mod selected_file;
@@ -2311,7 +2265,7 @@ index af78dd92..faa58e95 100644
  #[cfg(test)]
  pub(crate) mod tests;
  mod tun;
-@@ -199,6 +200,8 @@ pub struct Engine {
+@@ -197,6 +198,8 @@ pub struct Engine {
      /// Whether the profile's `external-controller` and `secret` count, as they do
      /// when the core runs on its own; a host sets them through `config.patch`.
      profile_controller: AtomicBool,
@@ -2320,7 +2274,7 @@ index af78dd92..faa58e95 100644
      selected_file: selected_file::SelectedFile,
      usage: Arc<crate::usage::UsageStore>,
      /// The credential the host's own requests carry through the proxy listeners. A host
-@@ -357,6 +360,7 @@ impl Engine {
+@@ -356,6 +359,7 @@ impl Engine {
              tasks,
              intent: Arc::new(AsyncMutex::new(0)),
              profile_controller: AtomicBool::new(false),
@@ -2328,7 +2282,7 @@ index af78dd92..faa58e95 100644
              selected_file: Default::default(),
              usage: Default::default(),
              host_credential: StdMutex::new(None),
-@@ -542,7 +546,7 @@ impl Engine {
+@@ -541,7 +545,7 @@ impl Engine {
          }
          let selections = Arc::new(SelectionStore::new());
          let standalone = self.profile_controller.load(Ordering::Relaxed);
@@ -2337,7 +2291,7 @@ index af78dd92..faa58e95 100644
              selections.replace_all(request.selected);
          }
          let options = self.merge_options(&request.options);
-@@ -712,6 +716,10 @@ impl Engine {
+@@ -711,6 +715,10 @@ impl Engine {
          self.profile_controller.store(owned, Ordering::Relaxed);
      }
  
@@ -2349,10 +2303,10 @@ index af78dd92..faa58e95 100644
          let runtime = self
              .runtime()
 diff --git a/crates/engine/src/engine/dns_reload_tests.rs b/crates/engine/src/engine/dns_reload_tests.rs
-index 4f35f595..73b603af 100644
+index b443a842..865f2bcb 100644
 --- a/crates/engine/src/engine/dns_reload_tests.rs
 +++ b/crates/engine/src/engine/dns_reload_tests.rs
-@@ -361,7 +361,12 @@ async fn a_datagram_taken_in_before_a_new_config_is_answered_by_the_config_befor
+@@ -376,7 +376,12 @@ async fn a_datagram_taken_in_before_a_new_config_is_answered_by_the_config_befor
      );
      let socket = Arc::new(UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap());
      let listen = socket.local_addr().unwrap().port();
@@ -2367,10 +2321,10 @@ index 4f35f595..73b603af 100644
      let go_on = stop_worker(answering.handle());
      let client = asking(listen, "taken-in.example").await;
 diff --git a/crates/engine/src/engine/providers.rs b/crates/engine/src/engine/providers.rs
-index 3a1159e7..692b5f25 100644
+index 4682854a..a1806782 100644
 --- a/crates/engine/src/engine/providers.rs
 +++ b/crates/engine/src/engine/providers.rs
-@@ -250,7 +250,8 @@ fn proxy_update_failure(name: &str, err: ProviderError) -> Failure {
+@@ -251,7 +251,8 @@ fn proxy_update_failure(name: &str, err: ProviderError) -> Failure {
          | ProviderError::Config(_)
          | ProviderError::Budget(_)
          | ProviderError::Read(_)
@@ -2381,7 +2335,7 @@ index 3a1159e7..692b5f25 100644
      Failure::Request {
          provider: Some(name.to_string()),
 diff --git a/crates/engine/src/engine/reconcile.rs b/crates/engine/src/engine/reconcile.rs
-index dcf7e0ca..0308dfba 100644
+index ef03d38a..c9ff3056 100644
 --- a/crates/engine/src/engine/reconcile.rs
 +++ b/crates/engine/src/engine/reconcile.rs
 @@ -1,3 +1,5 @@
@@ -2407,7 +2361,7 @@ index dcf7e0ca..0308dfba 100644
  use crate::error::Failure;
  use crate::faults::{Service, ServiceFault};
  use crate::ntp::{self, NtpSettings};
-@@ -42,33 +45,53 @@ impl TlsDialer for InboundTls {
+@@ -42,39 +45,53 @@ impl TlsDialer for InboundTls {
      }
  }
  
@@ -2457,7 +2411,13 @@ index dcf7e0ca..0308dfba 100644
 +        let Some(bind) = bind else {
              return;
 -        }
--        match DnsServer::start(address, mark, runtime.clone(), &self.own) {
+-        match DnsServer::start(
+-            address,
+-            mark,
+-            runtime.clone(),
+-            &self.own,
+-            self.shared.dns_endpoint.clone(),
+-        ) {
 -            Ok(started) => {
 +        };
 +        let bound = match reserved.bound {
@@ -2468,11 +2428,11 @@ index dcf7e0ca..0308dfba 100644
 +            Ok(bound) => {
                  tracing::info!("DNS server listening at: {address}");
 -                *server = Some(started);
-+                *server = Some(bound.start(runtime.clone(), &self.own));
++                *server = Some(bound.start(runtime.clone(), &self.own, self.shared.dns_endpoint.clone()));
              }
              Err(err) => {
                  let message = format!("Start DNS server error: {err}");
-@@ -83,8 +106,105 @@ impl Engine {
+@@ -89,8 +106,105 @@ impl Engine {
          }
      }
  
@@ -2548,7 +2508,7 @@ index dcf7e0ca..0308dfba 100644
 +        drop(reserved.bound);
 +        if let Some((address, mark, config)) = reserved.released {
 +            let mut server = self.dns_server.lock().await;
-+            match DnsServer::start(address, mark, config, &self.own) {
++            match DnsServer::start(address, mark, config, &self.own, self.shared.dns_endpoint.clone()) {
 +                Ok(old) => *server = Some(old),
 +                Err(err) => {
 +                    let message = format!("Could not restore the DNS listener at {address}: {err}");
@@ -2578,7 +2538,7 @@ index dcf7e0ca..0308dfba 100644
          if !self.running.load(Ordering::SeqCst) {
              return;
          }
-@@ -95,12 +215,13 @@ impl Engine {
+@@ -101,12 +215,13 @@ impl Engine {
          let handler = Arc::new(self.shared.tunnel.clone());
          let errors = self
              .listeners
@@ -2679,7 +2639,7 @@ index 00000000..bd6ae4ec
 +    }
 +}
 diff --git a/crates/engine/src/engine/tests.rs b/crates/engine/src/engine/tests.rs
-index 6f355962..d0ebd524 100644
+index 4cd80e61..975e37b4 100644
 --- a/crates/engine/src/engine/tests.rs
 +++ b/crates/engine/src/engine/tests.rs
 @@ -785,8 +785,10 @@ fn fake_ip_resolver(engine: &Engine, ipv6: bool) -> Arc<concord_dns::Resolver> {
@@ -2696,11 +2656,11 @@ index 6f355962..d0ebd524 100644
      )
      .unwrap();
 diff --git a/crates/engine/src/engine/update.rs b/crates/engine/src/engine/update.rs
-index 0e0a8ef2..cee57b1b 100644
+index 4668c840..5cccfb2b 100644
 --- a/crates/engine/src/engine/update.rs
 +++ b/crates/engine/src/engine/update.rs
-@@ -9,15 +9,16 @@ use concord_common::{
- };
+@@ -7,14 +7,15 @@ use concord_common::sync::lock;
+ use concord_common::{Change, CoreOptions, FindProcessMode, LogLevel, Origin, TunnelMode};
  use concord_config::general::General;
  use concord_config::net::IpCidr;
 +use concord_inbound::ReservedListeners;
@@ -2710,7 +2670,6 @@ index 0e0a8ef2..cee57b1b 100644
 -use crate::apply::Applied;
 +use crate::apply::{Applied, listen_spec};
  use crate::error::Failure;
- use crate::views::GeneralView;
  
  pub struct TunPatch {
 -    pub enable: bool,
@@ -2718,7 +2677,7 @@ index 0e0a8ef2..cee57b1b 100644
      pub device: Option<String>,
      pub auto_route: Option<bool>,
  }
-@@ -212,24 +213,62 @@ impl Engine {
+@@ -209,24 +210,62 @@ impl Engine {
          request: UpdateRequest,
          on_committed: Option<super::OnCommitted>,
      ) -> Result<u64, Failure> {
@@ -2783,7 +2742,7 @@ index 0e0a8ef2..cee57b1b 100644
          on_committed: Option<super::OnCommitted>,
      ) -> u64 {
          let applied = state.as_mut().expect("checked before the hand-over");
-@@ -274,9 +313,11 @@ impl Engine {
+@@ -271,9 +310,11 @@ impl Engine {
                  .outbounds
                  .set_dial_flags(general.tcp_concurrent, general.ipv6);
          }
@@ -2797,7 +2756,7 @@ index 0e0a8ef2..cee57b1b 100644
              if let Some(auto_route) = patch.auto_route {
                  applied.tun.auto_route = auto_route;
              }
-@@ -293,7 +334,8 @@ impl Engine {
+@@ -290,7 +331,8 @@ impl Engine {
              Some(options) => self.patch_options(options, applied),
              None => self.sync_watchdog(applied),
          }
@@ -2807,7 +2766,7 @@ index 0e0a8ef2..cee57b1b 100644
          if tun_on && self.tun_fault().is_some() {
              applied.tun.enable = false;
          }
-@@ -451,14 +493,30 @@ impl Engine {
+@@ -422,14 +464,30 @@ impl Engine {
                  .is_running()
                  .then(|| self.watchdog_config_for_options(&merged_options, &applied));
              let watchdog = self.watchdog.prepare(next_watchdog);
@@ -2841,7 +2800,7 @@ index 0e0a8ef2..cee57b1b 100644
              let mut seq = self.intent.lock().await;
              Self::apply_mesh(mesh);
              // The old watchdog goes before the install and the new one starts after it, so
-@@ -507,6 +565,7 @@ impl Engine {
+@@ -477,6 +535,7 @@ impl Engine {
                  selections,
                  deferred_geo,
                  rule_providers,
@@ -2849,7 +2808,7 @@ index 0e0a8ef2..cee57b1b 100644
              )
              .await;
              Ok(())
-@@ -556,6 +615,7 @@ impl Engine {
+@@ -526,6 +585,7 @@ impl Engine {
          selections: Arc<concord_group::SelectionStore>,
          deferred_geo: Vec<concord_rules::geo::GeoFile>,
          rule_providers: Arc<crate::resources::RuleProviders>,
@@ -2857,7 +2816,7 @@ index 0e0a8ef2..cee57b1b 100644
      ) {
          self.shared
              .tunnel
-@@ -563,8 +623,10 @@ impl Engine {
+@@ -533,8 +593,10 @@ impl Engine {
          // The old config's DNS and listeners are handed over before the MITM index is written and
          // before its saver is told to stop: its credentials must not admit anyone during a disk wait,
          // and a query its resolver took after the last snapshot would hand out an address no file holds.
@@ -2871,20 +2830,19 @@ index 0e0a8ef2..cee57b1b 100644
          if let Some(old) = retiring {
              old.cancel();
 diff --git a/crates/engine/src/engine/views.rs b/crates/engine/src/engine/views.rs
-index 51b1ea2c..ca5680c3 100644
+index 3e2c49e6..c7b128f9 100644
 --- a/crates/engine/src/engine/views.rs
 +++ b/crates/engine/src/engine/views.rs
-@@ -8,7 +8,8 @@ use crate::faults::ServiceFault;
+@@ -12,7 +12,7 @@ use crate::faults::ServiceFault;
  use crate::lan;
- use crate::probe::{OutboundIpResult, RouteHit, ServiceItem};
+ use crate::probe::{OutboundIpResult, ServiceItem};
  use crate::views::{
--    Capabilities, Features, GeneralView, MemoryStats, RuleView, TunView, WarningView,
-+    Capabilities, Features, GeneralView, ListenerHealth, MemoryStats, RuleView, TunView,
-+    WarningView,
+-    Capabilities, Features, GeneralView, MemoryDetail, MemoryStats, RuleView, TunView, WarningView,
++    Capabilities, Features, GeneralView, ListenerHealth, MemoryDetail, MemoryStats, RuleView, TunView, WarningView,
  };
  
  impl Engine {
-@@ -161,6 +162,46 @@ impl Engine {
+@@ -230,6 +230,46 @@ impl Engine {
          faults
      }
  
@@ -2932,7 +2890,7 @@ index 51b1ea2c..ca5680c3 100644
          self.faults.tun()
      }
 diff --git a/crates/engine/src/error.rs b/crates/engine/src/error.rs
-index d8842a79..c29e1357 100644
+index 2db16f0c..97d11917 100644
 --- a/crates/engine/src/error.rs
 +++ b/crates/engine/src/error.rs
 @@ -138,6 +138,14 @@ impl Failure {
@@ -2972,7 +2930,7 @@ index ebdcd0ea..725fd3c4 100644
              mesh: None,
          })
 diff --git a/crates/engine/src/ops.rs b/crates/engine/src/ops.rs
-index 800f379f..7cc7058f 100644
+index 5b191f0c..df728f78 100644
 --- a/crates/engine/src/ops.rs
 +++ b/crates/engine/src/ops.rs
 @@ -3,6 +3,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
@@ -2983,28 +2941,10 @@ index 800f379f..7cc7058f 100644
  use concord_config::proxy::ProxyParse;
  use concord_config::{Map, crypt, filter, parse_proxy, parse_raw, share_link};
  pub use concord_config::{ProfileBase, ProfileOutbound, ProfileOutbounds};
-@@ -115,6 +116,49 @@ pub async fn check_config(
+@@ -115,6 +116,31 @@ pub async fn check_config(
      on_parse_stack(move || {
          let raw = parse_raw(&read_file(&scope, &path)?).map_err(Failure::Config)?;
          let profile = apply::load(raw, &context).map_err(Failure::Config)?;
-+        if profile.dns.enable
-+            && profile.dns.enhanced_mode == concord_config::dns::EnhancedMode::FakeIp
-+        {
-+            let ipv6 = profile.general.ipv6 && profile.dns.ipv6;
-+            for (key, range) in [
-+                ("fake-ip-range", profile.dns.fake_ip_range),
-+                (
-+                    "fake-ip-range6",
-+                    profile.dns.fake_ip_range6.filter(|_| ipv6),
-+                ),
-+            ] {
-+                if let Some(range) = range {
-+                    concord_dns::FakeIpPool::validate_range(range).map_err(|err| {
-+                        Failure::config_rejected_message(format!("dns.{key}: {err}"))
-+                    })?;
-+                }
-+            }
-+        }
 +        if let Some(home) = &context.home {
 +            let proxy_paths = profile.proxy_providers.iter().filter_map(|provider| {
 +                let path = match &provider.source {
@@ -3033,7 +2973,7 @@ index 800f379f..7cc7058f 100644
          Ok(crate::views::warning_views(&profile))
      })
      .await?
-@@ -379,6 +423,39 @@ mod tests {
+@@ -405,6 +431,39 @@ mod tests {
          assert!(rule_set.contains("length limit exceeded"), "{rule_set}");
      }
  
@@ -3074,26 +3014,26 @@ index 800f379f..7cc7058f 100644
      fn a_missing_file_reads_like_the_other_core() {
          let failure = read_file(&CallerScope::Standalone, "/definitely/not/here").unwrap_err();
 diff --git a/crates/engine/src/resources/rule_providers.rs b/crates/engine/src/resources/rule_providers.rs
-index 29ed1c1b..79e4127b 100644
+index cfd2c5c0..55d0a6ff 100644
 --- a/crates/engine/src/resources/rule_providers.rs
 +++ b/crates/engine/src/resources/rule_providers.rs
-@@ -142,6 +142,7 @@ impl RuleProvider {
+@@ -138,6 +138,7 @@ impl RuleProvider {
  /// The rule providers of one config. Their sets live in `RuleSetHandle`s the
  /// route program already holds, so an update needs no recompile.
  pub(crate) struct RuleProviders {
 +    retired: AtomicBool,
      pub list: Vec<Arc<RuleProvider>>,
+     keep: HashSet<String>,
      env: Arc<CompileEnv>,
-     geo: Arc<GeoUpdater>,
-@@ -192,6 +193,7 @@ impl RuleProviders {
+@@ -199,6 +200,7 @@ impl RuleProviders {
              }));
          }
          Ok(RuleProviders {
 +            retired: AtomicBool::new(false),
              list,
+             keep,
              env: Arc::new(CompileEnv::new(geo.store.clone(), store.clone())),
-             geo: geo.clone(),
-@@ -202,6 +204,13 @@ impl RuleProviders {
+@@ -210,6 +212,13 @@ impl RuleProviders {
          })
      }
  
@@ -3107,7 +3047,7 @@ index 29ed1c1b..79e4127b 100644
      pub fn get(&self, name: &str) -> Option<&Arc<RuleProvider>> {
          self.list.iter().find(|provider| provider.def.name == name)
      }
-@@ -328,6 +337,9 @@ impl RuleProviders {
+@@ -353,6 +362,9 @@ impl RuleProviders {
          body: Payload,
          updated_at: Option<SystemTime>,
      ) -> Result<Refresh, RuleLoadError> {
@@ -3116,12 +3056,12 @@ index 29ed1c1b..79e4127b 100644
 +        }
          let body = Arc::new(body);
          let digest = body.sha256();
-         let compiled = rule_cache::file_name(&provider.def, &digest);
+         let compiled =
 diff --git a/crates/engine/src/tun.rs b/crates/engine/src/tun.rs
-index 3af8a08d..7ddf9e0f 100644
+index 87e75822..48a496eb 100644
 --- a/crates/engine/src/tun.rs
 +++ b/crates/engine/src/tun.rs
-@@ -342,7 +342,7 @@ impl Engine {
+@@ -325,7 +325,7 @@ impl Engine {
          });
          let request = UpdateRequest {
              tun: Some(TunPatch {
@@ -3130,7 +3070,7 @@ index 3af8a08d..7ddf9e0f 100644
                  device,
                  auto_route: None,
              }),
-@@ -355,12 +355,11 @@ impl Engine {
+@@ -338,12 +338,11 @@ impl Engine {
              _ => Ok(()),
          }
      }
@@ -3145,12 +3085,12 @@ index 3af8a08d..7ddf9e0f 100644
                  auto_route: None,
              }),
 diff --git a/crates/engine/src/views.rs b/crates/engine/src/views.rs
-index b11075d5..4250885b 100644
+index 86bebd56..01a5aa1e 100644
 --- a/crates/engine/src/views.rs
 +++ b/crates/engine/src/views.rs
-@@ -8,6 +8,14 @@ use concord_group::Outbounds;
+@@ -7,6 +7,14 @@ use concord_config::{Level, Platform, Profile};
+ use concord_group::Outbounds;
  use concord_tun::{Congestion, TunDevice};
- use serde::Serialize;
  
 +pub struct ListenerHealth {
 +    pub dns_redirect_v4: bool,
@@ -3164,18 +3104,18 @@ index b11075d5..4250885b 100644
  pub struct MemoryStats {
      pub rss: u64,
 diff --git a/crates/engine/tests/e2e.rs b/crates/engine/tests/e2e.rs
-index b6360974..97b59bdd 100644
+index 4f8b2dcb..0df94f7e 100644
 --- a/crates/engine/tests/e2e.rs
 +++ b/crates/engine/tests/e2e.rs
-@@ -16,6 +16,7 @@ use concord_engine::{
- };
+@@ -14,6 +14,7 @@ use concord_common::{CoreEvent, CoreOptions, EventSink, ResourcePhase, ResourceU
+ use concord_engine::{Engine, EngineConfig, Failure, ProxyView, SetupRequest, UpdateRequest};
  use concord_platform::{NativePlatform, Platform};
  use concord_test_support::{eventually, notified_until, port_to_bind_later, tcp_echo, udp_echo};
 +use futures_util::FutureExt;
  use tokio::io::{AsyncReadExt, AsyncWriteExt};
  use tokio::net::{TcpListener, TcpStream, UdpSocket};
  use tokio::time::timeout;
-@@ -70,6 +71,12 @@ const PATIENCE: Duration = Duration::from_secs(10);
+@@ -62,6 +63,12 @@ const PATIENCE: Duration = Duration::from_secs(10);
  struct Events {
      seen: Mutex<Vec<CoreEvent>>,
      changed: tokio::sync::Notify,
@@ -3188,7 +3128,7 @@ index b6360974..97b59bdd 100644
  }
  
  impl EventSink for Events {
-@@ -78,6 +85,13 @@ impl EventSink for Events {
+@@ -70,6 +77,13 @@ impl EventSink for Events {
      }
  
      fn publish(&self, event: CoreEvent) {
@@ -3202,7 +3142,7 @@ index b6360974..97b59bdd 100644
          lock(&self.seen).push(event);
          self.changed.notify_waiters();
      }
-@@ -1027,7 +1041,7 @@ async fn the_dns_listener_answers_from_hosts_over_udp_and_tcp() {
+@@ -1019,7 +1033,7 @@ async fn the_dns_listener_answers_from_hosts_over_udp_and_tcp() {
      let rig = Rig::new();
      let config = format!(
          "hosts:\n  a.test: 1.2.3.4\n\
@@ -3211,7 +3151,7 @@ index b6360974..97b59bdd 100644
           rules:\n  - MATCH,DIRECT\n"
      );
      rig.apply(&config).await.unwrap();
-@@ -1045,6 +1059,29 @@ async fn the_dns_listener_answers_from_hosts_over_udp_and_tcp() {
+@@ -1037,6 +1051,29 @@ async fn the_dns_listener_answers_from_hosts_over_udp_and_tcp() {
          .unwrap();
      assert_eq!(last_a_record(&buf[..len]), [1, 2, 3, 4]);
  
@@ -3241,7 +3181,7 @@ index b6360974..97b59bdd 100644
      let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
          .await
          .unwrap();
-@@ -1076,6 +1113,24 @@ async fn the_dns_listener_answers_from_hosts_over_udp_and_tcp() {
+@@ -1068,6 +1105,24 @@ async fn the_dns_listener_answers_from_hosts_over_udp_and_tcp() {
          .expect("no answer after a reapply")
          .unwrap();
      assert_eq!(last_a_record(&buf[..len]), [5, 6, 7, 8]);
@@ -3266,7 +3206,7 @@ index b6360974..97b59bdd 100644
      rig.engine.shutdown().await;
  }
  
-@@ -2232,6 +2287,61 @@ async fn a_rule_provider_reports_every_fetch_whatever_started_it() {
+@@ -2215,6 +2270,61 @@ async fn a_rule_provider_reports_every_fetch_whatever_started_it() {
      rig.engine.shutdown().await;
  }
  
@@ -3328,7 +3268,7 @@ index b6360974..97b59bdd 100644
  #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
  async fn a_rule_provider_update_and_side_load_from_a_caller_are_reported() {
      let rig = Rig::new();
-@@ -2276,3 +2386,70 @@ impl TestDelay for Engine {
+@@ -2259,3 +2369,70 @@ impl TestDelay for Engine {
              .await
      }
  }
@@ -3400,7 +3340,7 @@ index b6360974..97b59bdd 100644
 +    }
 +}
 diff --git a/crates/engine/tests/e2e/inbounds.rs b/crates/engine/tests/e2e/inbounds.rs
-index 7bb3ef89..70c24c34 100644
+index 23fafe4c..ced9712b 100644
 --- a/crates/engine/tests/e2e/inbounds.rs
 +++ b/crates/engine/tests/e2e/inbounds.rs
 @@ -7,6 +7,34 @@ async fn closed(port: u16) -> bool {
@@ -3438,7 +3378,7 @@ index 7bb3ef89..70c24c34 100644
  #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
  async fn profile_listeners_and_tunnels_open_and_close_with_the_listeners() {
      let echo = tcp_echo().await;
-@@ -2429,3 +2457,45 @@ async fn socks5_udp_control_close_immediately_tears_down_tunnel_session() {
+@@ -2402,3 +2430,45 @@ async fn socks5_udp_control_close_immediately_tears_down_tunnel_session() {
  
      rig.engine.shutdown().await;
  }
@@ -3819,23 +3759,23 @@ index 7a3cd2cc..ae39acb0 100644
  
      timeout(PATIENCE, socks_tcp(ports[0].1, tcp, 16 * 1024))
 diff --git a/crates/engine/tests/state_changes.rs b/crates/engine/tests/state_changes.rs
-index 1edeeacf..a8611003 100644
+index 999c197e..fa5480a9 100644
 --- a/crates/engine/tests/state_changes.rs
 +++ b/crates/engine/tests/state_changes.rs
-@@ -355,7 +355,7 @@ async fn every_setting_the_general_view_reports_is_part_of_a_change() {
-     let _ = rig.wait_taken(1).await;
-     let mut request = mode("rule");
-     request.tun = Some(TunPatch {
--        enable: false,
-+        enable: Some(false),
-         device: Some("utun-k".into()),
-         auto_route: Some(false),
-     });
+@@ -385,7 +385,7 @@ fn patches() -> Vec<(&'static str, UpdateRequest)> {
+         }),
+         patch("tun", |r| {
+             r.tun = Some(TunPatch {
+-                enable: false,
++                enable: Some(false),
+                 device: Some("utun-k".into()),
+                 auto_route: Some(false),
+             });
 diff --git a/crates/group/src/error.rs b/crates/group/src/error.rs
-index daa49588..7d4f22b7 100644
+index 4f9ff0f5..e54565a4 100644
 --- a/crates/group/src/error.rs
 +++ b/crates/group/src/error.rs
-@@ -121,6 +121,8 @@ pub enum ProviderError {
+@@ -53,6 +53,8 @@ pub enum ProviderError {
      NotFound,
      #[error("external provider is updating")]
      Updating,
@@ -3916,11 +3856,11 @@ index c18fd0fb..5c360e03 100644
 +    }
  }
 diff --git a/crates/group/src/outbounds.rs b/crates/group/src/outbounds.rs
-index 096616ac..11165bd5 100644
+index 19a88afb..d1d7d333 100644
 --- a/crates/group/src/outbounds.rs
 +++ b/crates/group/src/outbounds.rs
-@@ -486,6 +486,14 @@ impl Outbounds {
-             .flatten()
+@@ -524,6 +524,14 @@ impl Outbounds {
+         )
      }
  
 +    /// Prevent older provider requests from replacing the next profile's cache.
@@ -3935,10 +3875,10 @@ index 096616ac..11165bd5 100644
      /// `provider::run`.
      pub fn start_background(
 diff --git a/crates/group/src/provider/mod.rs b/crates/group/src/provider/mod.rs
-index 39eea051..3f0609c5 100644
+index 5c2a0e10..9cf94108 100644
 --- a/crates/group/src/provider/mod.rs
 +++ b/crates/group/src/provider/mod.rs
-@@ -426,6 +426,10 @@ impl ProxyProvider {
+@@ -425,6 +425,10 @@ impl ProxyProvider {
          self.shared.request_refresh();
      }
  
@@ -3949,7 +3889,7 @@ index 39eea051..3f0609c5 100644
      async fn load_source(&self, source: Payload) -> Result<Refresh, ProviderError> {
          let gate = self.gate.clone().lock_owned().await;
          self.load_source_locked(gate, source, None).await
-@@ -437,6 +441,9 @@ impl ProxyProvider {
+@@ -436,6 +440,9 @@ impl ProxyProvider {
          source: Payload,
          updated_at: Option<SystemTime>,
      ) -> Result<Refresh, ProviderError> {
@@ -3960,7 +3900,7 @@ index 39eea051..3f0609c5 100644
          let digest = source.sha256();
          let content = if *gate == Some(digest) {
 diff --git a/crates/group/src/shared.rs b/crates/group/src/shared.rs
-index e12624f7..517134ad 100644
+index 5b760923..400a278a 100644
 --- a/crates/group/src/shared.rs
 +++ b/crates/group/src/shared.rs
 @@ -29,6 +29,7 @@ pub(crate) struct Shared {
@@ -3980,10 +3920,10 @@ index e12624f7..517134ad 100644
              missing_reported: AtomicBool::new(false),
          })
 diff --git a/crates/group/src/tests/mod.rs b/crates/group/src/tests/mod.rs
-index 42125b72..364c0ab4 100644
+index 455d0e1f..23ac8190 100644
 --- a/crates/group/src/tests/mod.rs
 +++ b/crates/group/src/tests/mod.rs
-@@ -565,6 +565,7 @@ impl Rig {
+@@ -567,6 +567,7 @@ impl Rig {
                  events: env_events.clone(),
                  sock_opts: SockOpts::default(),
                  tcp_concurrent: false,
@@ -4049,10 +3989,10 @@ index 48dd1e74..a982bac1 100644
  pub use transparent::{PlatformTransparent, TproxyDatagram, Transparent};
  
 diff --git a/crates/inbound/src/listeners.rs b/crates/inbound/src/listeners.rs
-index 0183b552..7119455e 100644
+index cf2bbcf1..bb62ea73 100644
 --- a/crates/inbound/src/listeners.rs
 +++ b/crates/inbound/src/listeners.rs
-@@ -43,7 +43,30 @@ struct PortKey {
+@@ -41,7 +41,30 @@ struct PortKey {
      sockets: Sockets,
  }
  
@@ -4083,7 +4023,7 @@ index 0183b552..7119455e 100644
      key: PortKey,
      local: SocketAddr,
      slot: Arc<Slot>,
-@@ -102,6 +125,7 @@ fn collect_wants(
+@@ -132,6 +155,7 @@ fn collect_wants(
  }
  
  /// One listener as this reload asks for it.
@@ -4091,7 +4031,7 @@ index 0183b552..7119455e 100644
  struct Want {
      id: ListenerId,
      label: String,
-@@ -191,6 +215,26 @@ impl Listeners {
+@@ -221,6 +245,26 @@ impl Listeners {
          handler: Arc<dyn FlowHandler>,
          tls: Option<Arc<dyn TlsDialer>>,
          tasks: Tasks,
@@ -4118,7 +4058,7 @@ index 0183b552..7119455e 100644
      ) -> Vec<ListenError> {
          let snapshot = Arc::new(Snapshot {
              handler,
-@@ -205,7 +249,7 @@ impl Listeners {
+@@ -235,7 +279,7 @@ impl Listeners {
          owner
              .spawn_to_end_join(async move {
                  runtime
@@ -4127,7 +4067,7 @@ index 0183b552..7119455e 100644
                      .await
              })
              .await
-@@ -220,6 +264,156 @@ impl Listeners {
+@@ -250,6 +294,156 @@ impl Listeners {
              })
      }
  
@@ -4284,7 +4224,7 @@ index 0183b552..7119455e 100644
      /// Stop on the caller's lifecycle runtime, which must remain active through the drain.
      pub async fn stop_all(&self, owner: &Tasks) {
          let mut running = self.running.clone().lock_owned().await;
-@@ -282,6 +476,7 @@ impl ListenerRuntime {
+@@ -321,6 +515,7 @@ impl ListenerRuntime {
          snapshot: Arc<Snapshot>,
          tasks: &Tasks,
          mut errors: Vec<ListenError>,
@@ -4292,9 +4232,9 @@ index 0183b552..7119455e 100644
      ) -> Vec<ListenError> {
          let mut old = std::mem::take(running);
          let mut kept = Vec::new();
-@@ -297,7 +492,8 @@ impl ListenerRuntime {
-                 };
-                 match previous.iter().position(|port| port.key == key) {
+@@ -338,7 +533,8 @@ impl ListenerRuntime {
+                     port.key == key && !port.handles.iter().any(JoinHandle::is_finished)
+                 }) {
                      Some(at) => {
 -                        let port = previous.swap_remove(at);
 +                        let mut port = previous.swap_remove(at);
@@ -4302,7 +4242,7 @@ index 0183b552..7119455e 100644
                          let live = self.live(&want, key.bind.mark, &port.tasks, &snapshot);
                          kept.push((want.clone(), port, live));
                      }
-@@ -330,7 +526,12 @@ impl ListenerRuntime {
+@@ -371,7 +567,12 @@ impl ListenerRuntime {
          drain_stops(rebinds).await;
  
          for (want, key) in pending {
@@ -4316,7 +4256,7 @@ index 0183b552..7119455e 100644
                  Ok(port) => {
                      tracing::info!("{} proxy listening at: {}", want.label, port.local);
                      running.entry(want.id.clone()).or_default().push(port);
-@@ -382,30 +583,31 @@ impl ListenerRuntime {
+@@ -423,30 +624,31 @@ impl ListenerRuntime {
          })
      }
  
@@ -4365,7 +4305,7 @@ index 0183b552..7119455e 100644
              _ => None,
          };
          let local = bound_addr(tcp_local, udp.as_ref())?;
-@@ -418,12 +620,47 @@ impl ListenerRuntime {
+@@ -459,12 +661,47 @@ impl ListenerRuntime {
                  // The port serves TCP whatever its UDP does, as mihomo's `redir-port` and
                  // `tproxy-port` (`listener/listener.go:238-241,435-438`).
                  Err(err) => {
@@ -4414,15 +4354,15 @@ index 0183b552..7119455e 100644
  
          let live = self.live(want, bind.mark, tasks, snapshot);
          let slot = Arc::new(Slot::new(live.clone()));
-@@ -485,6 +722,7 @@ impl ListenerRuntime {
-             )));
+@@ -531,6 +768,7 @@ impl ListenerRuntime {
+             handles.push(exit().spawn(tasks, run));
          }
          Ok(Port {
 +            want: want.clone(),
              key,
              local,
              slot,
-@@ -496,6 +734,41 @@ impl ListenerRuntime {
+@@ -543,6 +781,41 @@ impl ListenerRuntime {
      }
  }
  
@@ -4464,7 +4404,7 @@ index 0183b552..7119455e 100644
  fn global_wants(spec: &ListenSpec, errors: &mut Vec<ListenError>) -> Vec<Want> {
      let host = resolve_host(spec.allow_lan, &spec.bind_address);
      let mut wants = Vec::new();
-@@ -631,6 +904,7 @@ async fn serve_conn(
+@@ -678,6 +951,7 @@ async fn serve_conn(
          return;
      };
      let peer = Peer {
@@ -4472,7 +4412,7 @@ index 0183b552..7119455e 100644
          src: unmap_addr(from),
          local: unmap_addr(local),
      };
-@@ -896,6 +1170,7 @@ mod tests {
+@@ -942,6 +1216,7 @@ mod tests {
              .unwrap();
          // The cancelled service is gone. Only the external holder has the descriptor.
          let port = Port {
@@ -4480,7 +4420,7 @@ index 0183b552..7119455e 100644
              key: PortKey {
                  bind: want.binds[0],
                  sockets: Sockets {
-@@ -919,6 +1194,7 @@ mod tests {
+@@ -966,6 +1241,7 @@ mod tests {
              snapshot,
              &tasks,
              Vec::new(),
@@ -4529,10 +4469,10 @@ index c27b8637..2591bcfa 100644
          mesh: None,
      }
 diff --git a/crates/mitm/src/config.rs b/crates/mitm/src/config.rs
-index 42026760..eac87152 100644
+index 04906c82..01eeb849 100644
 --- a/crates/mitm/src/config.rs
 +++ b/crates/mitm/src/config.rs
-@@ -244,6 +244,7 @@ impl Config {
+@@ -240,6 +240,7 @@ impl Config {
                  items(read, view)
              },
          );
@@ -4789,10 +4729,10 @@ index b6b46a8c..f8d9b634 100644
  fn single_remote_task_wakes_only_one_worker() {
      let rt = Builder::new_multi_thread()
 diff --git a/crates/proto/src/types/config.rs b/crates/proto/src/types/config.rs
-index 70bf50fa..bf9e685c 100644
+index eeb7e2d7..831ae63b 100644
 --- a/crates/proto/src/types/config.rs
 +++ b/crates/proto/src/types/config.rs
-@@ -176,7 +176,8 @@ dto! {
+@@ -174,7 +174,8 @@ dto! {
      }
  
      pub struct TunPatch {
@@ -5080,10 +5020,10 @@ index eacd6a90..81025398 100644
 +    assert_eq!(captured.got.last(), Some(&b'!'));
 +}
 diff --git a/crates/proxy/src/node.rs b/crates/proxy/src/node.rs
-index a1a9f2c7..ca03afa9 100644
+index ce58ce9b..19575586 100644
 --- a/crates/proxy/src/node.rs
 +++ b/crates/proxy/src/node.rs
-@@ -123,7 +123,13 @@ impl Egress {
+@@ -136,7 +136,13 @@ impl Egress {
              return cx.env.nodes.dial_via(via, &inner, server).await;
          }
          let proxy_cx = DialCx::new(cx.env, Initiator::Proxy, cx.deadline);
@@ -5201,10 +5141,10 @@ index a5dce910..7a1d7f59 100644
              local: "127.0.0.1:8443".parse().unwrap(),
          };
 diff --git a/crates/proxy/src/server/front.rs b/crates/proxy/src/server/front.rs
-index bc640b79..a863a837 100644
+index 9663ec34..5a543ca8 100644
 --- a/crates/proxy/src/server/front.rs
 +++ b/crates/proxy/src/server/front.rs
-@@ -312,6 +312,7 @@ pub(super) mod carried_testing {
+@@ -310,6 +310,7 @@ pub(super) mod carried_testing {
          let cx = inbound_cx(flows.clone());
          let (socket, server) = concord_test_support::tcp_pair().await;
          let peer = Peer {
@@ -5212,7 +5152,7 @@ index bc640b79..a863a837 100644
              src: socket.local_addr().unwrap(),
              local: server.local_addr().unwrap(),
          };
-@@ -492,6 +493,7 @@ mod tests {
+@@ -490,6 +491,7 @@ mod tests {
  
      fn peer_of(served: &TcpStream) -> Peer {
          Peer {
@@ -5352,7 +5292,7 @@ index 077beb06..25c45585 100644
      async fn the_idle_timeout_ends_an_underlay_whose_write_is_stuck() {
          let (end, tasks) = accepted(Some(Duration::from_millis(50)));
 diff --git a/crates/proxy/src/server/mieru/tests.rs b/crates/proxy/src/server/mieru/tests.rs
-index 63da5bb0..ed362f1f 100644
+index af077fb3..2eb0134f 100644
 --- a/crates/proxy/src/server/mieru/tests.rs
 +++ b/crates/proxy/src/server/mieru/tests.rs
 @@ -314,7 +314,7 @@ async fn start_tcp_server(
@@ -5525,7 +5465,7 @@ index c9f985e3..e74a4af3 100644
              dst,
              dscp: 0,
 diff --git a/crates/proxy/src/server/quic.rs b/crates/proxy/src/server/quic.rs
-index 2b34bd56..2fd3f5db 100644
+index 17c282ff..81b0a58a 100644
 --- a/crates/proxy/src/server/quic.rs
 +++ b/crates/proxy/src/server/quic.rs
 @@ -166,6 +166,7 @@ async fn serve<S: QuicServer>(
@@ -5781,7 +5721,7 @@ index 83b88338..1cc2d1db 100644
              local: "10.0.0.1:443".parse().unwrap(),
          };
 diff --git a/crates/proxy/src/shadowquic/mod.rs b/crates/proxy/src/shadowquic/mod.rs
-index 5e928188..78799379 100644
+index 0f70a464..531db368 100644
 --- a/crates/proxy/src/shadowquic/mod.rs
 +++ b/crates/proxy/src/shadowquic/mod.rs
 @@ -161,28 +161,22 @@ impl ShadowQuic {
@@ -6936,7 +6876,7 @@ index 1bb4a6da..014b9290 100644
              let mut wire = vec![0; if mux { 21 } else { 5 }];
              far.read_exact(&mut wire).await.unwrap();
 diff --git a/crates/transport/src/h2io/drive.rs b/crates/transport/src/h2io/drive.rs
-index 1b52ca9c..6d73eacd 100644
+index 07a87da5..064071c5 100644
 --- a/crates/transport/src/h2io/drive.rs
 +++ b/crates/transport/src/h2io/drive.rs
 @@ -14,7 +14,7 @@ use tokio::time::Instant;
@@ -6948,7 +6888,7 @@ index 1b52ca9c..6d73eacd 100644
  const HUNG: Duration = Duration::from_secs(10);
  
  /// A client connection's liveness: when it last read, whether it is closing or has ended, and
-@@ -191,8 +191,9 @@ async fn drive_checked(conn: h2::client::SplitConnection<BoxRead, Bytes>, activi
+@@ -186,8 +186,9 @@ async fn drive_checked(conn: h2::client::SplitConnection<BoxRead, Bytes>, activi
      let mut pings = conn.ping_pong();
      loop {
          tokio::select! {
@@ -6959,7 +6899,7 @@ index 1b52ca9c..6d73eacd 100644
          }
          if activity.closing.load(Ordering::Relaxed) {
              return;
-@@ -200,7 +201,11 @@ async fn drive_checked(conn: h2::client::SplitConnection<BoxRead, Bytes>, activi
+@@ -195,7 +196,11 @@ async fn drive_checked(conn: h2::client::SplitConnection<BoxRead, Bytes>, activi
          let Some(pings) = pings.as_mut() else {
              continue;
          };
@@ -6973,7 +6913,7 @@ index 1b52ca9c..6d73eacd 100644
          // Chromium's CheckPingStatus: the session is dead once nothing has been read for the hung
          // interval, or since the previous check; streams opening meanwhile do not move the deadline.
 diff --git a/crates/transport/src/h2io/tests.rs b/crates/transport/src/h2io/tests.rs
-index 205df54a..8c15a615 100644
+index 136f6fc5..1091e51c 100644
 --- a/crates/transport/src/h2io/tests.rs
 +++ b/crates/transport/src/h2io/tests.rs
 @@ -864,6 +864,44 @@ async fn tunnel_end(written: usize) -> Vec<RawFrame> {
@@ -7022,10 +6962,10 @@ index 205df54a..8c15a615 100644
  async fn a_tunnel_sends_a_padded_empty_end_stream_ahead_of_its_reset() {
      let frames = tunnel_end(4).await;
 diff --git a/crates/transport/src/shadowtls/server.rs b/crates/transport/src/shadowtls/server.rs
-index b699a326..534e2767 100644
+index 1b51dd6e..4f6d34dd 100644
 --- a/crates/transport/src/shadowtls/server.rs
 +++ b/crates/transport/src/shadowtls/server.rs
-@@ -117,9 +117,11 @@ impl ShadowTlsServer {
+@@ -124,9 +124,11 @@ impl ShadowTlsServer {
  
      /// `server.go:116-127`.
      async fn v1(&self, mut client: TcpStream, dial: Dial<'_>) -> io::Result<Option<Accepted>> {
@@ -7039,10 +6979,10 @@ index b699a326..534e2767 100644
              until_finished(&mut from_client, &mut to_handshake),
              until_finished(&mut from_handshake, &mut to_client),
 diff --git a/crates/transport/src/ws/mod.rs b/crates/transport/src/ws/mod.rs
-index 6d396190..8e569e7a 100644
+index caec9769..4d966f33 100644
 --- a/crates/transport/src/ws/mod.rs
 +++ b/crates/transport/src/ws/mod.rs
-@@ -95,6 +95,7 @@ fn parse_query(query: &str) -> Vec<(String, String)> {
+@@ -96,6 +96,7 @@ fn parse_query(query: &str) -> Vec<(String, String)> {
  
  pub(crate) struct Request {
      pub bytes: Vec<u8>,
@@ -7050,7 +6990,7 @@ index 6d396190..8e569e7a 100644
  }
  
  fn build_request(opts: &WsOptions, host: &str, early: Option<&[u8]>) -> io::Result<Request> {
-@@ -152,10 +153,20 @@ fn build_request(opts: &WsOptions, host: &str, early: Option<&[u8]>) -> io::Resu
+@@ -153,10 +154,20 @@ fn build_request(opts: &WsOptions, host: &str, early: Option<&[u8]>) -> io::Resu
          ],
      );
      bytes.extend_from_slice(b"\r\n");
@@ -7073,7 +7013,7 @@ index 6d396190..8e569e7a 100644
      let token = |name: &str, want: &str| {
          head.header(name)
              .is_some_and(|v| v.split(',').any(|t| t.trim().eq_ignore_ascii_case(want)))
-@@ -166,6 +177,11 @@ fn check_upgrade(head: &ResponseHead) -> io::Result<()> {
+@@ -167,6 +178,11 @@ fn check_upgrade(head: &ResponseHead) -> io::Result<()> {
              head.status, head.reason
          )));
      }
@@ -7085,7 +7025,7 @@ index 6d396190..8e569e7a 100644
      Ok(())
  }
  
-@@ -188,7 +204,7 @@ pub(crate) async fn connect(
+@@ -189,7 +205,7 @@ pub(crate) async fn connect(
      }
      let mut reader = HeadReader::default();
      let head = reader.read_head(&mut io).await?;
@@ -7094,7 +7034,7 @@ index 6d396190..8e569e7a 100644
      let rest = reader.into_rest();
      if opts.v2ray_http_upgrade {
          return Ok(Box::new(concord_common::PeekedStream::new(rest, io)));
-@@ -218,7 +234,7 @@ impl ReadLayer for UpgradeHead {
+@@ -219,7 +235,7 @@ impl ReadLayer for UpgradeHead {
                  Poll::Ready(Err(err)) => return Poll::Ready(Err(err)),
                  Poll::Pending => return Poll::Pending,
              };
@@ -7104,7 +7044,7 @@ index 6d396190..8e569e7a 100644
                  .head
                  .take()
 diff --git a/crates/transport/src/ws/tests.rs b/crates/transport/src/ws/tests.rs
-index 10c7a37a..61ef2f64 100644
+index e837a014..5656b525 100644
 --- a/crates/transport/src/ws/tests.rs
 +++ b/crates/transport/src/ws/tests.rs
 @@ -8,8 +8,19 @@ async fn read_request(server: &mut DuplexStream) -> (String, Vec<u8>) {
@@ -7129,7 +7069,7 @@ index 10c7a37a..61ef2f64 100644
  
  fn opts(path: &str) -> WsOptions {
      WsOptions {
-@@ -36,7 +47,7 @@ async fn request_bytes_follow_net_http_ordering() {
+@@ -49,7 +60,7 @@ async fn request_bytes_follow_net_http_ordering() {
          .await
      });
      let (head, _) = read_request(&mut server).await;
@@ -7138,7 +7078,7 @@ index 10c7a37a..61ef2f64 100644
      task.await.unwrap().unwrap();
  
      let lines: Vec<&str> = head.split("\r\n").collect();
-@@ -67,7 +78,7 @@ async fn default_user_agent_and_host_override() {
+@@ -80,7 +91,7 @@ async fn default_user_agent_and_host_override() {
          .await
      });
      let (head, _) = read_request(&mut server).await;
@@ -7147,7 +7087,7 @@ index 10c7a37a..61ef2f64 100644
      task.await.unwrap().unwrap();
      assert!(head.starts_with(
          "GET / HTTP/1.1\r\nHost: front.example.net\r\nUser-Agent: Go-http-client/1.1\r\n"
-@@ -116,6 +127,29 @@ async fn missing_upgrade_headers_are_an_error() {
+@@ -129,6 +140,29 @@ async fn missing_upgrade_headers_are_an_error() {
      assert!(task.await.unwrap().is_err());
  }
  
@@ -7177,7 +7117,7 @@ index 10c7a37a..61ef2f64 100644
  #[tokio::test]
  async fn frames_round_trip_and_masking_is_set_on_client_frames() {
      let (client, mut server) = duplex(1 << 20);
-@@ -129,9 +163,9 @@ async fn frames_round_trip_and_masking_is_set_on_client_frames() {
+@@ -142,9 +176,9 @@ async fn frames_round_trip_and_masking_is_set_on_client_frames() {
          .await
          .unwrap()
      });
@@ -7189,7 +7129,7 @@ index 10c7a37a..61ef2f64 100644
      let mut client = task.await.unwrap();
  
      client.write_all(b"ping").await.unwrap();
-@@ -191,7 +225,7 @@ async fn early_data_rides_in_the_protocol_header_and_the_rest_follows_as_frames(
+@@ -204,7 +238,7 @@ async fn early_data_rides_in_the_protocol_header_and_the_rest_follows_as_frames(
          "{head}"
      );
      assert!(head.starts_with("GET /ws HTTP/1.1\r\n"));
@@ -7198,7 +7138,7 @@ index 10c7a37a..61ef2f64 100644
      let mut ws_server = WsStream::new(server, false);
      let mut got = [0u8; 8];
      ws_server.read_exact(&mut got).await.unwrap();
-@@ -219,7 +253,7 @@ async fn early_data_without_a_header_name_extends_the_path() {
+@@ -232,7 +266,7 @@ async fn early_data_without_a_header_name_extends_the_path() {
      });
      let (head, _) = read_request(&mut server).await;
      assert!(head.starts_with("GET /wsYWJjZA HTTP/1.1\r\n"), "{head}");
@@ -7207,7 +7147,7 @@ index 10c7a37a..61ef2f64 100644
      drop(writer.await.unwrap());
  }
  
-@@ -243,7 +277,7 @@ async fn ed_query_turns_on_early_data_and_leaves_the_rest_of_the_query() {
+@@ -256,7 +290,7 @@ async fn ed_query_turns_on_early_data_and_leaves_the_rest_of_the_query() {
      let (head, _) = read_request(&mut server).await;
      assert!(head.starts_with("GET /ws?a=b&z=1 HTTP/1.1\r\n"), "{head}");
      assert!(head.contains("\r\nSec-Websocket-Protocol: aGVsbG8\r\n"));
@@ -7216,7 +7156,7 @@ index 10c7a37a..61ef2f64 100644
      drop(writer.await.unwrap());
  }
  
-@@ -300,7 +334,7 @@ async fn v2ray_http_upgrade_is_unframed_and_carries_leftover_bytes() {
+@@ -313,7 +347,7 @@ async fn v2ray_http_upgrade_is_unframed_and_carries_leftover_bytes() {
      let (head, _) = read_request(&mut server).await;
      assert!(!head.contains("Sec-Websocket-Key"));
      assert!(!head.contains("Sec-Websocket-Version"));
@@ -7225,7 +7165,7 @@ index 10c7a37a..61ef2f64 100644
      reply.extend_from_slice(b"raw-in");
      server.write_all(&reply).await.unwrap();
      let mut got = [0u8; 7];
-@@ -325,7 +359,7 @@ async fn fast_open_writes_before_the_response_arrives() {
+@@ -338,7 +372,7 @@ async fn fast_open_writes_before_the_response_arrives() {
      .unwrap();
      c.write_all(b"early").await.unwrap();
      c.flush().await.unwrap();
@@ -7234,7 +7174,7 @@ index 10c7a37a..61ef2f64 100644
      let mut got = rest;
      while got.len() < 5 {
          let mut buf = [0u8; 5];
-@@ -333,7 +367,7 @@ async fn fast_open_writes_before_the_response_arrives() {
+@@ -346,7 +380,7 @@ async fn fast_open_writes_before_the_response_arrives() {
          got.extend_from_slice(&buf[..n]);
      }
      assert_eq!(got, b"early");
@@ -7243,7 +7183,7 @@ index 10c7a37a..61ef2f64 100644
      server.write_all(b"late").await.unwrap();
      let mut buf = [0u8; 4];
      c.read_exact(&mut buf).await.unwrap();
-@@ -376,8 +410,8 @@ async fn server_close_frame_surfaces_as_eof() {
+@@ -389,8 +423,8 @@ async fn server_close_frame_surfaces_as_eof() {
          .await
          .unwrap()
      });
@@ -7254,7 +7194,7 @@ index 10c7a37a..61ef2f64 100644
      let mut client = task.await.unwrap();
      let mut close = Vec::new();
      frame::encode_frame(&mut close, 0x8, &1000u16.to_be_bytes(), false);
-@@ -415,7 +449,7 @@ async fn lazy_halves_hand_over_after_the_first_write_and_shutdown_keeps_reading(
+@@ -428,7 +462,7 @@ async fn lazy_halves_hand_over_after_the_first_write_and_shutdown_keeps_reading(
          head.contains("Sec-Websocket-Protocol: aGVsbG8\r\n"),
          "{head}"
      );
@@ -7263,7 +7203,7 @@ index 10c7a37a..61ef2f64 100644
      frame::encode_frame(&mut reply, 0x2, b"down", false);
      server.write_all(&reply).await.unwrap();
      write.write_all(b" more").await.unwrap();
-@@ -498,7 +532,7 @@ async fn fast_open_halves_move_data_both_ways_and_shutdown_keeps_reading() {
+@@ -511,7 +545,7 @@ async fn fast_open_halves_move_data_both_ways_and_shutdown_keeps_reading() {
          read.read_to_end(&mut got).await.unwrap();
          got
      });
@@ -7272,7 +7212,7 @@ index 10c7a37a..61ef2f64 100644
      while sent.len() < 5 {
          let mut buf = [0u8; 5];
          let n = server.read(&mut buf).await.unwrap();
-@@ -506,7 +540,7 @@ async fn fast_open_halves_move_data_both_ways_and_shutdown_keeps_reading() {
+@@ -519,7 +553,7 @@ async fn fast_open_halves_move_data_both_ways_and_shutdown_keeps_reading() {
      }
      assert_eq!(sent, b"early");
      writer.await.unwrap();
@@ -7281,7 +7221,7 @@ index 10c7a37a..61ef2f64 100644
      server.write_all(b"late").await.unwrap();
      server.shutdown().await.unwrap();
      assert_eq!(reader.await.unwrap(), b"late");
-@@ -524,7 +558,7 @@ impl AsyncRead for Recorder {
+@@ -537,7 +571,7 @@ impl AsyncRead for Recorder {
          _: &mut Context<'_>,
          buf: &mut ReadBuf<'_>,
      ) -> Poll<io::Result<()>> {
@@ -7306,7 +7246,7 @@ index 3c603e57..893d0bcb 100644
          &self,
          allow_idle: bool,
 diff --git a/crates/transport/src/xhttp/mod.rs b/crates/transport/src/xhttp/mod.rs
-index c8fc693e..69b8847b 100644
+index 4eefceda..65d358f0 100644
 --- a/crates/transport/src/xhttp/mod.rs
 +++ b/crates/transport/src/xhttp/mod.rs
 @@ -20,7 +20,7 @@ use tokio_util::task::AbortOnDropHandle;
@@ -7336,7 +7276,7 @@ index c8fc693e..69b8847b 100644
          .transpose()?;
      Ok(Side {
          factory: Arc::new(RequestFactory::new(opts.clone(), settings, browser.clone())),
-@@ -267,12 +267,61 @@ impl XhttpClient {
+@@ -267,17 +267,66 @@ impl XhttpClient {
          )))
      }
  
@@ -7374,6 +7314,8 @@ index c8fc693e..69b8847b 100644
      async fn dial_packet_up(&self, scope: &crate::DialScope) -> io::Result<BoxStream> {
          let session = self.ids.generate();
 -        let (download, down_lease, up_lease) = self.open_session(&session, scope).await?;
+-        let mut upload = scope.clone();
+-        if let Some(env) = &mut upload.env {
 +        let pooled = self
 +            .up
 +            .manager
@@ -7393,14 +7335,19 @@ index c8fc693e..69b8847b 100644
 +        } else {
 +            UploadTransport::Fixed(self.upload_lease(&down_lease, scope).0)
 +        };
++        let mut upload_scope = scope.clone();
++        if let Some(env) = &mut upload_scope.env {
+             Arc::make_mut(env).resolver = env.session_resolver().clone();
+         }
          let writer = PacketUp::start(
              self.up.factory.clone(),
 -            up_lease.unwrap_or_else(|| Lease::owned(down_lease.shared())),
-+            upload,
-             scope.clone(),
+             upload,
++            upload_scope,
              session,
              self.settings.sc_max_each_post_bytes.rand(),
-@@ -505,13 +554,25 @@ mod tests {
+             self.settings.sc_min_posts_interval_ms,
+@@ -509,13 +558,25 @@ mod tests {
  
      #[tokio::test]
      async fn packet_up_reuse_opens_another_connection_so_uploads_never_stall() {
@@ -7428,7 +7375,7 @@ index c8fc693e..69b8847b 100644
          let dial: DialFn = {
              let connections = connections.clone();
              Arc::new(move || {
-@@ -519,10 +580,10 @@ mod tests {
+@@ -523,10 +584,10 @@ mod tests {
                  let posted_tx = posted_tx.clone();
                  Box::pin(async move {
                      let (near, far) = duplex(1 << 20);
@@ -7441,7 +7388,7 @@ index c8fc693e..69b8847b 100644
                              .handshake::<_, Bytes>(far)
                              .await
                          else {
-@@ -532,6 +593,7 @@ mod tests {
+@@ -536,6 +597,7 @@ mod tests {
                              let posted_tx = posted_tx.clone();
                              tokio::spawn(async move {
                                  let is_get = request.method() == http::Method::GET;
@@ -7449,7 +7396,7 @@ index c8fc693e..69b8847b 100644
                                  let mut body = request.into_body();
                                  if is_get {
                                      let Ok(mut send) = respond.send_response(
-@@ -548,7 +610,7 @@ mod tests {
+@@ -552,7 +614,7 @@ mod tests {
                                      got.extend_from_slice(&chunk);
                                      let _ = body.flow_control().release_capacity(chunk.len());
                                  }
@@ -7458,7 +7405,7 @@ index c8fc693e..69b8847b 100644
                                  let _ = respond.send_response(
                                      http::Response::builder().status(200).body(()).unwrap(),
                                      true,
-@@ -560,6 +622,13 @@ mod tests {
+@@ -564,6 +626,13 @@ mod tests {
                  })
              })
          };
@@ -7472,7 +7419,7 @@ index c8fc693e..69b8847b 100644
          let opts = XhttpOptions {
              host: "example.com".into(),
              path: "/xh".into(),
-@@ -587,12 +656,96 @@ mod tests {
+@@ -591,12 +660,96 @@ mod tests {
  
          tokio::time::timeout(Duration::from_secs(2), async {
              conn1.write_all(b"hello").await.unwrap();
@@ -7572,7 +7519,7 @@ index c8fc693e..69b8847b 100644
 +    }
  }
 diff --git a/crates/transport/src/xhttp/packet_up.rs b/crates/transport/src/xhttp/packet_up.rs
-index 1957f39b..185a43ef 100644
+index f1d2eb06..feffd731 100644
 --- a/crates/transport/src/xhttp/packet_up.rs
 +++ b/crates/transport/src/xhttp/packet_up.rs
 @@ -10,7 +10,7 @@ use tokio::sync::Notify;
@@ -7641,12 +7588,12 @@ index 1957f39b..185a43ef 100644
              std::mem::take(&mut state.buf)
          };
          shared.space.wake();
--        let outcome = match factory.packet_request(&session, seq, &payload) {
+-        let outcome = match factory.packet_request(&session, seq, payload) {
 -            Ok((request, body)) => match transport.fixed(&request, body, &scope).await {
 -                Ok(200) => Ok(()),
 -                Ok(status) => Err(io::Error::other(format!(
 +        let outcome = async {
-+            let (request, body) = factory.packet_request(&session, seq, &payload)?;
++            let (request, body) = factory.packet_request(&session, seq, payload)?;
 +            let status = transport.for_post()?.fixed(&request, body, &scope).await?;
 +            if status != 200 {
 +                return Err(io::Error::other(format!(
@@ -8140,7 +8087,7 @@ index 51f0a1d3..10a710f3 100644
          lock(&self.skip_list)
      }
 diff --git a/crates/tunnel/src/udp/batch.rs b/crates/tunnel/src/udp/batch.rs
-index 860983b6..294e7d39 100644
+index 4e013c15..9e94ad4b 100644
 --- a/crates/tunnel/src/udp/batch.rs
 +++ b/crates/tunnel/src/udp/batch.rs
 @@ -113,13 +113,17 @@ impl Drop for BatchRound<'_> {
@@ -8163,10 +8110,10 @@ index 860983b6..294e7d39 100644
              let forgotten = batch.forgotten;
              (flow, RoundLease { forgotten })
 diff --git a/crates/tunnel/src/udp/mod.rs b/crates/tunnel/src/udp/mod.rs
-index 05677c4e..93e52321 100644
+index 834b39ca..d02b16f3 100644
 --- a/crates/tunnel/src/udp/mod.rs
 +++ b/crates/tunnel/src/udp/mod.rs
-@@ -68,8 +68,16 @@ fn nat_src(src: SocketAddr, conn: u64) -> SocketAddr {
+@@ -69,8 +69,16 @@ fn nat_src(src: SocketAddr, conn: u64) -> SocketAddr {
      }
  }
  
@@ -8183,7 +8130,7 @@ index 05677c4e..93e52321 100644
      src: SocketAddr,
      conn: u64,
      dst: Address,
-@@ -78,6 +86,7 @@ struct FlowId {
+@@ -79,6 +87,7 @@ struct FlowId {
  impl FlowId {
      fn of(flow: &UdpFlow<'_>) -> Self {
          Self {
@@ -8191,7 +8138,7 @@ index 05677c4e..93e52321 100644
              src: nat_src(flow.src, flow.conn),
              conn: flow.conn,
              dst: flow.dst.clone(),
-@@ -87,10 +96,13 @@ impl FlowId {
+@@ -88,10 +97,13 @@ impl FlowId {
  
  #[derive(Clone, Debug, PartialEq, Eq, Hash)]
  struct SessionKey {
@@ -8205,7 +8152,7 @@ index 05677c4e..93e52321 100644
      /// Set only for a protocol whose session is bound to one destination.
      dst: Option<Address>,
  }
-@@ -498,6 +510,7 @@ pub(crate) mod tests {
+@@ -499,6 +511,7 @@ pub(crate) mod tests {
          tunnel.set_status(crate::runtime::TunnelStatus::Running);
          let session = session(&inner, batching(), Arc::default());
          let id = FlowId {
@@ -8213,7 +8160,7 @@ index 05677c4e..93e52321 100644
              src: nat_src(source(), 7),
              conn: 7,
              dst: target(),
-@@ -817,6 +830,8 @@ pub(crate) mod tests {
+@@ -818,6 +831,8 @@ pub(crate) mod tests {
              0,
          ));
          let key = SessionKey {
@@ -8222,7 +8169,7 @@ index 05677c4e..93e52321 100644
              src: source(),
              conn: 0,
              outbound: Arc::as_ptr(leaf).cast::<()>() as usize,
-@@ -843,6 +858,7 @@ pub(crate) mod tests {
+@@ -844,6 +859,7 @@ pub(crate) mod tests {
              .slots
              .insert(key, SessionSlot::Ready(session.clone()));
          let id = FlowId {
@@ -8230,7 +8177,7 @@ index 05677c4e..93e52321 100644
              src: source(),
              conn: 0,
              dst: target(),
-@@ -866,6 +882,7 @@ pub(crate) mod tests {
+@@ -867,6 +883,7 @@ pub(crate) mod tests {
          let flows: Vec<_> = (1..=3)
              .map(|port| {
                  let id = FlowId {
@@ -8238,7 +8185,7 @@ index 05677c4e..93e52321 100644
                      src: SocketAddr::from(([10, 0, 0, 2], port)),
                      conn: 0,
                      dst: target(),
-@@ -886,6 +903,7 @@ pub(crate) mod tests {
+@@ -887,6 +904,7 @@ pub(crate) mod tests {
  
      fn ready_flow(session: &Arc<Session>) -> Arc<Flow> {
          let id = FlowId {
@@ -8246,7 +8193,7 @@ index 05677c4e..93e52321 100644
              src: source(),
              conn: 0,
              dst: target(),
-@@ -1055,6 +1073,7 @@ pub(crate) mod tests {
+@@ -1056,6 +1074,7 @@ pub(crate) mod tests {
          let session = session(&inner, wire, client.clone());
          inner.nat.clock.store(42, Ordering::Relaxed);
          let id = FlowId {
@@ -8254,7 +8201,7 @@ index 05677c4e..93e52321 100644
              src: source(),
              conn: 0,
              dst: target(),
-@@ -1429,44 +1448,45 @@ pub(crate) mod tests {
+@@ -1430,44 +1449,45 @@ pub(crate) mod tests {
          let (_tunnel, inner) = inner();
          let session = session(&inner, batching(), Arc::default());
          let id = FlowId {
@@ -8309,7 +8256,7 @@ index 05677c4e..93e52321 100644
              "a new round starts empty"
          );
      }
-@@ -1481,17 +1501,18 @@ pub(crate) mod tests {
+@@ -1482,17 +1502,18 @@ pub(crate) mod tests {
          });
          let session = session(&inner, wire, Arc::default());
          let id = FlowId {
@@ -8331,10 +8278,10 @@ index 05677c4e..93e52321 100644
  
      fn adopted(payloads: &[Vec<u8>]) -> (Tunnel, Arc<Inner>, Arc<Session>, Arc<dyn ReplySource>) {
 diff --git a/crates/tunnel/src/udp/nat.rs b/crates/tunnel/src/udp/nat.rs
-index fea1ae98..c6b36f51 100644
+index 4053fd7c..7bca470c 100644
 --- a/crates/tunnel/src/udp/nat.rs
 +++ b/crates/tunnel/src/udp/nat.rs
-@@ -224,7 +224,8 @@ pub(super) fn handle_scoped(
+@@ -251,7 +251,8 @@ pub(super) fn handle_scoped(
      if !inner.handles(flow.inbound.kind) {
          return;
      }
@@ -8344,7 +8291,7 @@ index fea1ae98..c6b36f51 100644
      let (id, known) = match cached {
          Some(cached) => cached,
          None => {
-@@ -291,6 +292,11 @@ fn prepare_flow_state(
+@@ -318,6 +319,11 @@ fn prepare_flow_state(
          return None;
      }
  
@@ -8357,10 +8304,10 @@ index fea1ae98..c6b36f51 100644
          .sniffer
          .enabled()
 diff --git a/crates/tunnel/src/udp/recv.rs b/crates/tunnel/src/udp/recv.rs
-index 6354f406..43817449 100644
+index 8225e4b0..4761311f 100644
 --- a/crates/tunnel/src/udp/recv.rs
 +++ b/crates/tunnel/src/udp/recv.rs
-@@ -203,6 +203,7 @@ fn delivered(session: &Session, result: io::Result<()>) -> bool {
+@@ -196,6 +196,7 @@ fn delivered(session: &Session, result: io::Result<()>) -> bool {
  /// The flow a reply from `from` answers, read only from this session's own index.
  pub(super) fn answered_flow(session: &Session, from: &Address) -> Option<Arc<Flow>> {
      let id = FlowId {
@@ -8369,7 +8316,7 @@ index 6354f406..43817449 100644
          conn: session.key.conn,
          dst: from.clone(),
 diff --git a/crates/tunnel/src/udp/session.rs b/crates/tunnel/src/udp/session.rs
-index b0f87768..6a75e428 100644
+index 239ce724..aa433105 100644
 --- a/crates/tunnel/src/udp/session.rs
 +++ b/crates/tunnel/src/udp/session.rs
 @@ -27,7 +27,16 @@ pub(super) fn aborted() -> io::Error {
@@ -8417,7 +8364,7 @@ index b0f87768..6a75e428 100644
 @@ -68,7 +84,7 @@ pub(super) async fn session_for(
      runtime: &Arc<Runtime>,
      spec: &SessionSpec<'_>,
- ) -> io::Result<Arc<Session>> {
+ ) -> io::Result<(Arc<Session>, UdpTarget)> {
 -    let keyed = Keyed::of(spec);
 +    let keyed = Keyed::with_fake_ip(spec, fake_ip(runtime, spec.state));
      let key = keyed.key();
@@ -8456,10 +8403,10 @@ index 3566b006..17635f72 100644
          conn: u64::try_from(n).unwrap(),
          dst: target(),
 diff --git a/crates/tunnel/src/udp/tests/lifecycle.rs b/crates/tunnel/src/udp/tests/lifecycle.rs
-index 4c236588..6ba6850d 100644
+index afe420da..b97efcc1 100644
 --- a/crates/tunnel/src/udp/tests/lifecycle.rs
 +++ b/crates/tunnel/src/udp/tests/lifecycle.rs
-@@ -320,6 +320,7 @@ fn test_runtime_joined(
+@@ -680,6 +680,7 @@ fn test_runtime_joined(
                  events: Arc::new(NullSink),
                  sock_opts: SockOpts::default(),
                  tcp_concurrent: false,
@@ -8467,7 +8414,7 @@ index 4c236588..6ba6850d 100644
                  ipv6: true,
                  mesh: mesh.clone(),
              }),
-@@ -543,6 +544,7 @@ async fn stale_flow_detach_leaves_replacement_flow_on_same_session() {
+@@ -903,6 +904,7 @@ async fn stale_flow_detach_leaves_replacement_flow_on_same_session() {
      let (_tunnel, inner) = inner();
      let shared = session(&inner, Arc::default(), Arc::default());
      let id = FlowId {
@@ -8475,7 +8422,7 @@ index 4c236588..6ba6850d 100644
          src: source(),
          conn: 0,
          dst: Address::Socket("9.9.9.9:53".parse().unwrap()),
-@@ -675,6 +677,7 @@ async fn datagrams_waiting_on_a_wire_that_keeps_one_waker_all_leave() {
+@@ -1035,6 +1037,7 @@ async fn datagrams_waiting_on_a_wire_that_keeps_one_waker_all_leave() {
      let mut flushes = Vec::new();
      for (port, payload) in [(53, b"first".as_slice()), (54, b"second".as_slice())] {
          let id = FlowId {
@@ -8483,15 +8430,15 @@ index 4c236588..6ba6850d 100644
              src: source(),
              conn: 0,
              dst: Address::Socket(SocketAddr::from(([9, 9, 9, 9], port))),
-@@ -733,6 +736,7 @@ async fn closing_the_session_or_its_association_drops_a_waiting_first_datagram()
+@@ -1094,6 +1097,7 @@ async fn closing_the_session_or_its_association_drops_a_waiting_first_datagram()
          };
-         let session = session_for(&inner, &runtime, &spec).await.unwrap();
+         let (session, _) = session_for(&inner, &runtime, &spec).await.unwrap();
          let id = FlowId {
 +            inbound: None,
              src: source(),
              conn: 0,
              dst: target(),
-@@ -767,6 +771,7 @@ async fn evicted_flow_with_a_waiting_datagram_detaches_and_lets_replacement_bind
+@@ -1128,6 +1132,7 @@ async fn evicted_flow_with_a_waiting_datagram_detaches_and_lets_replacement_bind
      let reply: Arc<dyn UdpReply> = Arc::new(Client::default());
      let dst = Address::Socket("9.9.9.9:53".parse().unwrap());
      let id = FlowId {
@@ -8499,7 +8446,7 @@ index 4c236588..6ba6850d 100644
          src: source(),
          conn: 0,
          dst: dst.clone(),
-@@ -859,6 +864,7 @@ async fn evicted_flow_with_a_waiting_datagram_detaches_and_lets_replacement_bind
+@@ -1220,6 +1225,7 @@ async fn evicted_flow_with_a_waiting_datagram_detaches_and_lets_replacement_bind
      // Part 2: Deterministic mid-handoff window — A's phase was retired inside the NAT lock
      // but `finish_retire` has not detached Weak(A) from `session.flows` yet; B must still bind.
      let id2 = FlowId {
@@ -8507,7 +8454,7 @@ index 4c236588..6ba6850d 100644
          src: source(),
          conn: 0,
          dst: Address::Socket("8.8.8.8:53".parse().unwrap()),
-@@ -896,6 +902,7 @@ async fn retired_flow_cannot_clobber_reply_after_replacement_binds() {
+@@ -1257,6 +1263,7 @@ async fn retired_flow_cannot_clobber_reply_after_replacement_binds() {
      let target_a = Address::Socket("1.1.1.1:53".parse().unwrap());
      let target_b = Address::Socket("2.2.2.2:53".parse().unwrap());
      let id = FlowId {
@@ -8515,7 +8462,7 @@ index 4c236588..6ba6850d 100644
          src: source(),
          conn: 0,
          dst: origin.clone(),
-@@ -1003,6 +1010,7 @@ async fn deliver_via_stale_arc_after_retire_does_not_send() {
+@@ -1364,6 +1371,7 @@ async fn deliver_via_stale_arc_after_retire_does_not_send() {
      let shared = session(&inner, wire.clone(), Arc::default());
      let reply: Arc<dyn UdpReply> = Arc::new(Client::default());
      let id = FlowId {
@@ -8523,7 +8470,7 @@ index 4c236588..6ba6850d 100644
          src: source(),
          conn: 0,
          dst: Address::Socket("9.9.9.9:53".parse().unwrap()),
-@@ -1037,6 +1045,7 @@ async fn dropping_old_session_leaves_replacement_flow_in_nat_table() {
+@@ -1398,6 +1406,7 @@ async fn dropping_old_session_leaves_replacement_flow_in_nat_table() {
      let (_tunnel, inner) = inner();
      let old = session(&inner, Arc::default(), Arc::default());
      let id = FlowId {
@@ -8531,7 +8478,7 @@ index 4c236588..6ba6850d 100644
          src: source(),
          conn: 0,
          dst: target(),
-@@ -1131,6 +1140,7 @@ async fn concurrent_session_for_racers_share_one_session_and_removal_leaves_repl
+@@ -1492,6 +1501,7 @@ async fn concurrent_session_for_racers_share_one_session_and_removal_leaves_repl
      assert_eq!(gate.dials.load(Ordering::SeqCst), 1);
  
      let id = FlowId {
@@ -8539,7 +8486,7 @@ index 4c236588..6ba6850d 100644
          src: source(),
          conn: 0,
          dst: dst.clone(),
-@@ -1195,6 +1205,7 @@ async fn stale_establish_success_and_retired_session_cannot_bind_or_overwrite()
+@@ -1556,6 +1566,7 @@ async fn stale_establish_success_and_retired_session_cannot_bind_or_overwrite()
      let (_tunnel, inner) = inner();
      let shared = session(&inner, Arc::default(), Arc::default());
      let id = FlowId {
@@ -8547,7 +8494,7 @@ index 4c236588..6ba6850d 100644
          src: source(),
          conn: 0,
          dst: Address::Socket("9.9.9.9:53".parse().unwrap()),
-@@ -1234,6 +1245,7 @@ async fn answered_flow_exact_fallback_and_multi_flow_read_only_owning_session()
+@@ -1595,6 +1606,7 @@ async fn answered_flow_exact_fallback_and_multi_flow_read_only_owning_session()
      let old = session(&inner, Arc::default(), Arc::default());
      let new = session(&inner, Arc::default(), Arc::default());
      let id = FlowId {
@@ -8555,7 +8502,7 @@ index 4c236588..6ba6850d 100644
          src: source(),
          conn: 0,
          dst: target(),
-@@ -1259,6 +1271,7 @@ async fn answered_flow_exact_fallback_and_multi_flow_read_only_owning_session()
+@@ -1620,6 +1632,7 @@ async fn answered_flow_exact_fallback_and_multi_flow_read_only_owning_session()
  
      // Once `new` owns two flows, an unmatched reply address must NOT fall back.
      let second_id = FlowId {
@@ -8563,7 +8510,7 @@ index 4c236588..6ba6850d 100644
          src: source(),
          conn: 0,
          dst: Address::Socket("9.9.9.9:53".parse().unwrap()),
-@@ -1277,6 +1290,7 @@ async fn concurrent_get_or_create_flow_merges_complementary_quic_fragments_plain
+@@ -1638,6 +1651,7 @@ async fn concurrent_get_or_create_flow_merges_complementary_quic_fragments_plain
      let dispatcher = Arc::new(quic_dispatcher());
      let reply: Arc<dyn UdpReply> = Arc::new(Client::default());
      let id = FlowId {
@@ -8571,7 +8518,7 @@ index 4c236588..6ba6850d 100644
          src: source(),
          conn: 0,
          dst: Address::Socket("192.0.2.1:443".parse().unwrap()),
-@@ -1335,11 +1349,13 @@ async fn concurrent_get_or_create_flow_merges_complementary_quic_fragments_plain
+@@ -1696,11 +1710,13 @@ async fn concurrent_get_or_create_flow_merges_complementary_quic_fragments_plain
  async fn full_plain_table_existing_caller_does_not_evict() {
      let (_tunnel, inner) = inner();
      let existing_id = FlowId {
@@ -8585,7 +8532,7 @@ index 4c236588..6ba6850d 100644
          src: SocketAddr::from(([10, 0, 1, 2], 2)),
          conn: 0,
          dst: target(),
-@@ -1352,6 +1368,7 @@ async fn full_plain_table_existing_caller_does_not_evict() {
+@@ -1713,6 +1729,7 @@ async fn full_plain_table_existing_caller_does_not_evict() {
          .get_or_create_flow(existing_id.clone(), pending_flow);
      for i in 2..MAX_FLOWS {
          let id = FlowId {
@@ -8593,7 +8540,7 @@ index 4c236588..6ba6850d 100644
              src: SocketAddr::from(([10, 1, (i >> 8) as u8, (i & 0xff) as u8], 1000)),
              conn: 0,
              dst: target(),
-@@ -1379,6 +1396,7 @@ async fn a_flow_routes_with_the_options_of_the_runtime_it_began_in() {
+@@ -1740,6 +1757,7 @@ async fn a_flow_routes_with_the_options_of_the_runtime_it_began_in() {
      let reply: Arc<dyn UdpReply> = Arc::new(Client::default());
      let dst = target();
      let id = FlowId {
@@ -8601,7 +8548,7 @@ index 4c236588..6ba6850d 100644
          src: source(),
          conn: 0,
          dst: dst.clone(),
-@@ -1422,6 +1440,7 @@ async fn close_all_after_admission_before_first_poll_blocks_establish() {
+@@ -1783,6 +1801,7 @@ async fn close_all_after_admission_before_first_poll_blocks_establish() {
      let reply: Arc<dyn UdpReply> = Arc::new(Client::default());
      let dst = target();
      let id = FlowId {
@@ -8609,7 +8556,7 @@ index 4c236588..6ba6850d 100644
          src: source(),
          conn: 0,
          dst: dst.clone(),
-@@ -1746,6 +1765,7 @@ async fn plain_session_early_receive_exit_does_not_publish_dead_slot() {
+@@ -2107,6 +2126,7 @@ async fn plain_session_early_receive_exit_does_not_publish_dead_slot() {
      assert_eq!(sink.requests.load(Ordering::SeqCst), 2);
      assert!(!healthy.closed.load(Ordering::SeqCst));
      let id = FlowId {
@@ -8617,7 +8564,7 @@ index 4c236588..6ba6850d 100644
          src: source(),
          conn: 0,
          dst: dst.clone(),
-@@ -1806,6 +1826,7 @@ fn start_scanner_runs_on_bound_handle_outside_runtime() {
+@@ -2167,6 +2187,7 @@ fn start_scanner_runs_on_bound_handle_outside_runtime() {
      let inner = tunnel.inner().clone();
  
      let id = FlowId {
@@ -8625,7 +8572,7 @@ index 4c236588..6ba6850d 100644
          src: source(),
          conn: 0,
          dst: target(),
-@@ -1847,6 +1868,7 @@ async fn session_restore_entries_reclaim_on_flow_retire_and_promote_collisions()
+@@ -2208,6 +2229,7 @@ async fn session_restore_entries_reclaim_on_flow_retire_and_promote_collisions()
          let origin = Address::Socket(SocketAddr::from(([198, 18, 0, i], 443)));
          let real = Address::Socket(SocketAddr::from(([93, 184, 216, i], 443)));
          let id = FlowId {
@@ -8633,7 +8580,7 @@ index 4c236588..6ba6850d 100644
              src: source(),
              conn: 0,
              dst: origin.clone(),
-@@ -1877,6 +1899,7 @@ async fn session_restore_entries_reclaim_on_flow_retire_and_promote_collisions()
+@@ -2243,6 +2265,7 @@ async fn session_restore_entries_reclaim_on_flow_retire_and_promote_collisions()
      let fake_b = [198, 18, 1, 2];
      let bind_one = |origin_ip: [u8; 4], port: u16| {
          let id = FlowId {
@@ -8641,7 +8588,7 @@ index 4c236588..6ba6850d 100644
              src: source(),
              conn: 0,
              dst: Address::Socket(SocketAddr::from((origin_ip, port))),
-@@ -2767,6 +2790,7 @@ async fn a_lookup_and_the_session_after_it_share_one_deadline() {
+@@ -3139,6 +3162,7 @@ async fn a_lookup_and_the_session_after_it_share_one_deadline() {
      let runtime = test_runtime(&tunnel, &inner, Arc::new(slow));
      let dst = Address::new("slow.test", 53);
      let id = FlowId {
@@ -8649,7 +8596,7 @@ index 4c236588..6ba6850d 100644
          src: source(),
          conn: 0,
          dst: dst.clone(),
-@@ -2938,6 +2962,7 @@ async fn a_failed_adopted_receive_records_why_the_session_ended() {
+@@ -3310,6 +3334,7 @@ async fn a_failed_adopted_receive_records_why_the_session_ended() {
  /// A flow bound to `session` with one datagram waiting for its flush.
  fn bound_with_a_queued_datagram(inner: &Inner, session: &Arc<Session>) -> BoundFlow {
      let id = FlowId {
@@ -8658,10 +8605,10 @@ index 4c236588..6ba6850d 100644
          conn: 0,
          dst: Address::Socket("9.9.9.9:53".parse().unwrap()),
 diff --git a/schema/api.json b/schema/api.json
-index f77d6135..e9b641d5 100644
+index 30e572f3..846443bf 100644
 --- a/schema/api.json
 +++ b/schema/api.json
-@@ -1838,7 +1838,10 @@
+@@ -2404,7 +2404,10 @@
        "type": "object",
        "properties": {
          "enable": {
@@ -8673,7 +8620,7 @@ index f77d6135..e9b641d5 100644
          },
          "device": {
            "type": [
-@@ -1852,10 +1855,7 @@
+@@ -2418,10 +2421,7 @@
              "null"
            ]
          }
@@ -8683,7 +8630,7 @@ index f77d6135..e9b641d5 100644
 -      ]
 +      }
      },
-     "LogLevel": {
+     "FindProcessMode": {
        "type": "string",
 diff --git a/schema/config-schema.json b/schema/config-schema.json
 index 7590318a..35ba1a11 100644
@@ -8836,10 +8783,10 @@ index 5a7dfc7f..998304c8 100644
      }
  }
 diff --git a/vendor/PATCHES.md b/vendor/PATCHES.md
-index 2e6e1b0d..8698bfca 100644
+index 171235b9..0c18ea9a 100644
 --- a/vendor/PATCHES.md
 +++ b/vendor/PATCHES.md
-@@ -907,9 +907,9 @@ The package archive checksum is `b52fd3255258d26fac7264ab5a76b53c13367136dc011d3
+@@ -914,9 +914,9 @@ The package archive checksum is `b52fd3255258d26fac7264ab5a76b53c13367136dc011d3
      extra `epoll_ctl` and still wakes a peer worker whenever >=2 local tasks are runnable.
    - Unit tests (`concord_tests` in `worker.rs`, with `Idle::is_searching_any` test helper in `idle.rs`, plus workspace
      stable-API regressions in `crates/platform/tests/tokio_scheduler.rs`) reproduce all three bugs before the fixes
@@ -8852,7 +8799,7 @@ index 2e6e1b0d..8698bfca 100644
      Tokio's upstream `rt_metrics`, `rt_threaded`, `rt_unstable_metrics`, and `rt_unstable_eager_driver_handoff` suites
      were also verified against the full upstream package before trimming `tests/`.
  - `src/runtime/driver.rs`, `src/runtime/mod.rs`, `src/runtime/time/entry.rs`, `src/runtime/time/mod.rs`, `src/runtime/time/source.rs`, `src/runtime/time/tests/mod.rs`, `src/runtime/time/wheel/level.rs`, `src/runtime/time/wheel/mod.rs`, `src/time/sleep.rs`, `src/util/linked_list.rs`:
-@@ -1149,3 +1149,9 @@ Go module `github.com/metacubex/tailscale@v0.0.0-20260821153257-ff0ecd818181`, w
+@@ -1162,3 +1162,9 @@ Go module `github.com/metacubex/tailscale@v0.0.0-20260821153257-ff0ecd818181`, w
  - `net/dns/resolver/forwarder.go`: `setRoutes` passes what the cloud host offers to `setRoutesFrom`, which marks the
    route it adds for such a host; `resolversFor` with `splitOnly` passes over that route, the default route and
    `cloudHostFallback`.
