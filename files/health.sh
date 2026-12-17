@@ -11,13 +11,13 @@ restart_marker=$runtime/upgrade-restart
 socket=$runtime/health/status.sock
 
 listener_health() {
-    curl --noproxy '*' --silent --fail --max-time 1 --unix-socket "$socket" "http://localhost/health${1:-}"
+    OPENSSL_CONF=/dev/null curl --noproxy '*' --silent --fail --max-time 1 --unix-socket "$socket" "http://localhost/health${1:-}"
 }
 
 if [ "${1:-}" = --wait-proxy ]; then
     dns4=$2 dns6=$3 tun=${4:-0}
     activation_health() {
-        curl --noproxy '*' --silent --fail --max-time 1 --unix-socket "$socket" --get \
+        OPENSSL_CONF=/dev/null curl --noproxy '*' --silent --fail --max-time 1 --unix-socket "$socket" --get \
             --data-urlencode activation=1 \
             --data-urlencode "proxy4=${NIKKIC_PROXY4:-0}" \
             --data-urlencode "proxy6=${NIKKIC_PROXY6:-0}" \
@@ -83,7 +83,7 @@ case "$(printf '%s' "$listeners" | jsonfilter -e '@.serviceFault')" in
     false) ;;
     *) unavailable ;;
 esac
-providers=$(curl --noproxy '*' --silent --fail --max-time 2 --unix-socket "$socket" \
+providers=$(OPENSSL_CONF=/dev/null curl --noproxy '*' --silent --fail --max-time 2 --unix-socket "$socket" \
     http://localhost/providers/rules) || unavailable
 printf '%s' "$providers" | jsonfilter -e '@.providers' >/dev/null || unavailable
 pending=$(printf '%s' "$providers" | jsonfilter -e '@.providers.*.updatedAt' |
