@@ -2436,8 +2436,11 @@ const methods = {
                 return { warnings: missing, total: length(missing), truncated: true };
             try {
                 const report = json(contents);
-                if (type(report?.warnings) == 'array')
-                    return { warnings: slice([...missing, ...report.warnings], 0, 100), total: length(missing) + length(report.warnings) };
+                if (type(report?.warnings) == 'array') {
+                    const actionable = filter(report.warnings, (w) => type(w) == 'object' && w.level != 'info');
+                    const combined = [...missing, ...actionable];
+                    return length(combined) ? { warnings: slice(combined, 0, 100), total: length(combined) } : {};
+                }
                 if (type(report?.error) == 'string')
                     return { error: length(missing) ? missing[0].message + ' ' + report.error : report.error };
             } catch (error) {

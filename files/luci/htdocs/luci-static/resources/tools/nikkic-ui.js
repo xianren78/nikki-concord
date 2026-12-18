@@ -969,9 +969,14 @@ function createShell(opts) {
             title = _('Concord configuration was rejected');
             items.push({ path: 'config', code: 'error', message: report.error });
         } else if (report && Array.isArray(report.warnings) && report.warnings.length) {
-            const total = report.total || report.warnings.length;
-            title = _('Concord configuration warnings') + ' (' + total + ')';
-            report.warnings.forEach(function (w) { items.push(w); });
+            const actionable = report.warnings.filter(function (w) { return w && w.level !== 'info'; });
+            if (actionable.length) {
+                const total = actionable.length === report.warnings.length
+                    ? (report.total || actionable.length)
+                    : actionable.length;
+                title = _('Concord configuration warnings') + ' (' + total + ')';
+                actionable.forEach(function (w) { items.push(w); });
+            }
         }
         if (!items.length) {
             if (feedPriority === 'alert') {
