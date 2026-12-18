@@ -1,0 +1,186 @@
+#!/usr/bin/utpl
+
+{%-
+	'use strict';
+
+	import { cursor } from 'uci';
+	import { connect } from 'ubus';
+	import { uci_bool, uci_array, get_cgroups_version, get_users, get_groups, get_cgroups, load_profile } from '/etc/nikkic/ucode/include.uc';
+
+	const cgroups_version = get_cgroups_version();
+	const users = get_users();
+	const groups = get_groups();
+	const cgroups = get_cgroups();
+
+	const activation_dir = getenv('NIKKIC_ACTIVATION_UCI_DIR');
+	const uci = activation_dir ? cursor(activation_dir, activation_dir) : cursor();
+	const proxy_config = activation_dir ? 'nikkic_activation' : 'nikkic';
+	const ubus = connect();
+
+	const profile = load_profile();
+
+	let fake_ip_range = null;
+	let fake_ip6_range = getenv('NIKKIC_FAKE_IP6_RANGE') || null;
+	if (profile['dns'] && profile['dns']['enable'] === true && lc(profile['dns']['enhanced-mode'] || '') == 'fake-ip') {
+		if (profile['dns']['fake-ip-range'] == null) {
+			fake_ip_range = '198.18.0.1/16';
+		} else if (profile['dns']['fake-ip-range']) {
+			fake_ip_range = profile['dns']['fake-ip-range'];
+		}
+		if (!fake_ip6_range && profile['dns']['ipv6'] === true) {
+			fake_ip6_range = profile['dns']['fake-ip-range6'] || null;
+		}
+	}
+
+	uci.load(proxy_config);
+
+	const ipv4_dns_hijack = uci_bool(uci.get(proxy_config, 'proxy', 'ipv4_dns_hijack'));
+	const ipv6_dns_hijack = uci_bool(uci.get(proxy_config, 'proxy', 'ipv6_dns_hijack'));
+
+	const router_proxy = uci_bool(uci.get(proxy_config, 'proxy', 'router_proxy'));
+	const router_access_control = [];
+	uci.foreach(proxy_config, 'router_access_control', (access_control) => {
+		access_control['enabled'] = uci_bool(access_control['enabled']);
+		access_control['user'] = filter(uci_array(access_control['user']), (x) => index(users, x) >= 0);
+		access_control['group'] = filter(uci_array(access_control['group']), (x) => index(groups, x) >= 0);
+		access_control['cgroup'] = filter(uci_array(access_control['cgroup']), (x) => index(cgroups, x) >= 0);
+		access_control['dns'] = uci_bool(access_control['dns']);
+		if (access_control['enabled']) {
+			push(router_access_control, access_control);
+		}
+	});
+
+	const lan_proxy = uci_bool(uci.get(proxy_config, 'proxy', 'lan_proxy'));
+	const lan_inbound_interface = uci_array(uci.get(proxy_config, 'proxy', 'lan_inbound_interface'));
+	const lan_inbound_device = [];
+	for (let interface in lan_inbound_interface) {
+		const status = ubus.call('network.interface', 'status', { 'interface': interface });
+		const device = status?.l3_device ?? status?.device ?? '';
+		if (device != '') {
+			push(lan_inbound_device, device);
+		}
+	}
+	const lan_access_control = [];
+	uci.foreach(proxy_config, 'lan_access_control', (access_control) => {
+		access_control['enabled'] = uci_bool(access_control['enabled']);
+		access_control['ip'] = uci_array(access_control['ip']);
+		access_control['ip6'] = uci_array(access_control['ip6']);
+		access_control['mac'] = uci_array(access_control['mac']);
+		access_control['dns'] = uci_bool(access_control['dns']);
+		if (access_control['enabled']) {
+			push(lan_access_control, access_control);
+		}
+	});
+
+	const cgroup_id = uci.get(proxy_config, 'routing', 'cgroup_id') ?? '0x12061206';
+
+	const dns_hijack_nfproto = [];
+	if (ipv4_dns_hijack) {
+		push(dns_hijack_nfproto, 'ipv4');
+	}
+	if (ipv6_dns_hijack) {
+		push(dns_hijack_nfproto, 'ipv6');
+	}
+-%}
+
+table inet nikkic {
+	set dns_hijack_nfproto {
+		type nf_proto
+		{% if (length(dns_hijack_nfproto) > 0): %}
+		elements = {
+			{{ join(', ', dns_hijack_nfproto) }}
+		}
+		{% endif %}
+	}
+
+	set lan_inbound_device {
+		type ifname
+		{% if (length(lan_inbound_device) > 0): %}
+		elements = {
+			{{ join(', ', map(lan_inbound_device, (x) => `"${x}"`)) }}
+		}
+		{% endif %}
+	}
+
+	{% if (router_proxy && length(dns_hijack_nfproto) > 0): %}
+	chain guard_router_dns {
+		{% for (let access_control in router_access_control): %}
+		{% if (length(access_control['user']) == 0 && length(access_control['group']) == 0 && length(access_control['cgroup']) == 0): %}
+		meta nfproto @dns_hijack_nfproto meta l4proto { tcp, udp } th dport 53 counter {% if (access_control['dns']): %} drop {% else %} return {% endif %} #
+		{% else %}
+		{% if (length(access_control['user']) > 0): %}
+		meta nfproto @dns_hijack_nfproto meta l4proto { tcp, udp } meta skuid { {{ join(', ', access_control['user']) }} } th dport 53 counter {% if (access_control['dns']): %} drop {% else %} return {% endif %} #
+		{% endif %}
+		{% if (length(access_control['group']) > 0): %}
+		meta nfproto @dns_hijack_nfproto meta l4proto { tcp, udp } meta skgid { {{ join(', ', access_control['group']) }} } th dport 53 counter {% if (access_control['dns']): %} drop {% else %} return {% endif %} #
+		{% endif %}
+		{% if (cgroups_version == 2 && length(access_control['cgroup']) > 0): %}
+		{% for (let cgroup in access_control['cgroup']): %}
+		meta nfproto @dns_hijack_nfproto meta l4proto { tcp, udp } socket cgroupv2 level {{ length(split(cgroup, '/')) }} "{{ cgroup }}" th dport 53 counter {% if (access_control['dns']): %} drop {% else %} return {% endif %} #
+		{% endfor %}
+		{% endif %}
+		{% endif %}
+		{% endfor %}
+	}
+	{% endif %}
+
+	{% if (lan_proxy && length(dns_hijack_nfproto) > 0): %}
+	chain guard_lan_dns {
+		{% for (let access_control in lan_access_control): %}
+		{% if (length(access_control['ip']) == 0 && length(access_control['ip6']) == 0 && length(access_control['mac']) == 0): %}
+		meta nfproto @dns_hijack_nfproto meta l4proto { tcp, udp } th dport 53 counter {% if (access_control['dns']): %} drop {% else %} return {% endif %} #
+		{% else %}
+		{% if (length(access_control['ip']) > 0): %}
+		{% if (ipv4_dns_hijack): %}
+		meta l4proto { tcp, udp } ip saddr { {{ join(', ', access_control['ip']) }} } th dport 53 counter {% if (access_control['dns']): %} drop {% else %} return {% endif %} #
+		{% endif %}
+		{% endif %}
+		{% if (length(access_control['ip6']) > 0): %}
+		{% if (ipv6_dns_hijack): %}
+		meta l4proto { tcp, udp } ip6 saddr { {{ join(', ', access_control['ip6']) }} } th dport 53 counter {% if (access_control['dns']): %} drop {% else %} return {% endif %} #
+		{% endif %}
+		{% endif %}
+		{% if (length(access_control['mac']) > 0): %}
+		meta nfproto @dns_hijack_nfproto meta l4proto { tcp, udp } ether saddr { {{ join(', ', access_control['mac']) }} } th dport 53 counter {% if (access_control['dns']): %} drop {% else %} return {% endif %} #
+		{% endif %}
+		{% endif %}
+		{% endfor %}
+	}
+	{% endif %}
+
+	{% if (lan_proxy): %}
+	chain guard_prerouting {
+		type filter hook prerouting priority mangle; policy accept;
+		{% if (length(dns_hijack_nfproto) > 0): %}
+		iifname @lan_inbound_device jump guard_lan_dns
+		{% endif %}
+		{% if (fake_ip_range): %}
+		iifname @lan_inbound_device ip daddr {{ fake_ip_range }} counter drop
+		{% endif %}
+		{% if (fake_ip6_range): %}
+		iifname @lan_inbound_device ip6 daddr {{ fake_ip6_range }} counter drop
+		{% endif %}
+	}
+	{% endif %}
+
+	{% if (router_proxy): %}
+	chain guard_output {
+		type filter hook output priority filter; policy accept;
+		meta skuid 0 meta skgid 9913 counter return
+		{% if (cgroups_version == 1): %}
+		meta cgroup {{ cgroup_id }} counter return
+		{% elif (cgroups_version == 2): %}
+		socket cgroupv2 level 2 "services/nikkic" counter return
+		{% endif %}
+		{% if (length(dns_hijack_nfproto) > 0): %}
+		jump guard_router_dns
+		{% endif %}
+		{% if (fake_ip_range): %}
+		ip daddr {{ fake_ip_range }} counter drop
+		{% endif %}
+		{% if (fake_ip6_range): %}
+		ip6 daddr {{ fake_ip6_range }} counter drop
+		{% endif %}
+	}
+	{% endif %}
+}

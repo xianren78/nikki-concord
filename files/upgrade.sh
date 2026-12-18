@@ -2,7 +2,7 @@
 set -eu
 umask 077
 
-REPO="${NIKKIC_UPDATE_REPO:-user-7392/nikki-concord}"
+REPO="${NIKKIC_UPDATE_REPO:-xianren78/nikki-concord}"
 API_BASE="${NIKKIC_UPDATE_API_BASE:-https://api.github.com}"
 DOWNLOAD_PREFIX="${NIKKIC_UPDATE_DOWNLOAD_PREFIX:-https://github.com/${REPO}/releases/download/}"
 ARCH_FILE="${NIKKIC_ARCH_FILE:-}"

@@ -34,7 +34,7 @@ nikkic_service_crontab() (
         sed '/#nikkic scheduled restart$/d; /#nikkic log scheduled clear$/d' "$tab" > "$work/next" || return 1
     fi
     if [ "${1:-0}" = 1 ] && [ -n "${2:-}" ]; then
-        printf '%s /etc/init.d/nikkic restart #nikkic scheduled restart\n' "$2" >> "$work/next" || return 1
+        printf '%s /etc/init.d/nikkic scheduled_restart #nikkic scheduled restart\n' "$2" >> "$work/next" || return 1
     fi
     if [ "${3:-0}" = 1 ] && [ -n "${4:-}" ]; then
         printf '%s /etc/init.d/nikkic clear_logs #nikkic log scheduled clear\n' "$4" >> "$work/next" || return 1

@@ -1,3 +1,9 @@
+msgid "Always Full Restart"
+msgstr "始终完整重启"
+
+msgid "Default reloads automatically choose hot reload, atomic nftables update, or full restart. Enable this to always perform a full restart on every reload."
+msgstr "默认自动按变更范围选择热重载、原子更新防火墙或完整重启；开启后每次重载都强制完整重启服务。"
+
 msgid "After changing the controller address, API secret, TLS settings, or dashboard download URL, restart the service to apply the changes."
 msgstr "修改控制器地址、API 密钥、TLS 设置或面板下载地址后，请重启服务使设置生效。"
 

@@ -66,6 +66,11 @@ config = replace_once(
     "option 'tun_stack' 'mixed'",
     "option 'tun_stack' 'mips'",
 )
+config = replace_once(
+    config,
+    "\toption 'fast_reload' '0'\n",
+    "\toption 'fast_reload' '0'\n\toption 'force_restart' '0'\n",
+)
 put("etc/config/nikkic", config, 0o600)
 
 init = renamed((upstream / "nikki.init").read_text())
@@ -332,8 +337,11 @@ init = replace_once(
 )
 init = replace_once(
     init,
-    'procd_set_param file "$RUN_PROFILE_PATH"',
-    'procd_set_param file "$RUN_DIR/.profile/core/config.yaml" "$RUN_DIR/controller.json"',
+    '\tprocd_set_param file "$RUN_PROFILE_PATH"\n'
+    '\tif [ "$fast_reload" = 1 ]; then\n'
+    '\t\tprocd_set_param reload_signal HUP\n'
+    '\tfi\n',
+    '',
 )
 # Stop/reload only cleans shared routing resources if this service created them.
 anchor = '\t\t# fix compatible with dockerd\n'
@@ -471,11 +479,527 @@ running_profile_matches() {
         cmp -s "$1" "$2/core/config.yaml"
 }
 
+sync_service_crontab() (
+    local NIKKIC_ACTIVATION_UCI_DIR=""
+    if [ -f "$RUN_DIR/.profile/uci/nikkic_activation" ]; then
+        NIKKIC_ACTIVATION_UCI_DIR="$RUN_DIR/.profile/uci"
+    fi
+    load_activation_uci || return 1
+    local scheduled_restart scheduled_restart_cron log_scheduled_clear log_scheduled_clear_cron
+    config_get_bool scheduled_restart "config" "scheduled_restart" 0
+    config_get scheduled_restart_cron "config" "scheduled_restart_cron"
+    config_get_bool log_scheduled_clear "log" "scheduled_clear" 0
+    config_get log_scheduled_clear_cron "log" "scheduled_clear_cron"
+    . "$SH_DIR/cron.sh" || return 1
+    nikkic_service_crontab "$scheduled_restart" "$scheduled_restart_cron" "$log_scheduled_clear" "$log_scheduled_clear_cron"
+)
+
+derived_fake_ip6_range() {
+    yq -M -p=yaml -o=json -I=0 '{
+        "ipv6": .ipv6,
+        "dns_enable": .dns.enable,
+        "dns_ipv6": .dns.ipv6,
+        "mode": .dns."enhanced-mode",
+        "range6": .dns."fake-ip-range6"
+    } | explode(.)' "$1" | ucode -e '
+        import { stdin } from "fs";
+        const d = json(stdin.read("all"));
+        if (type(d) == "object" &&
+            d.dns_enable === true &&
+            type(d.mode) == "string" &&
+            lc(d.mode) == "fake-ip" &&
+            d.dns_ipv6 === true &&
+            type(d.range6) == "string" &&
+            length(d.range6) > 0) {
+            printf("%s\\n", d.range6);
+        }
+    '
+}
+
+install_hijack_table() (
+    set -o pipefail
+    local fake_ip6_range="$1" redir_port="$2" tproxy_port="$3" cn_bypass_dir="$4" rendered
+    rendered=$(mktemp "$TEMP_DIR/nft-hijack.XXXXXX") || return 1
+    trap 'rm -f "$rendered"' EXIT
+    NIKKIC_PROFILE_PATH="$RUN_PROFILE_PATH" \\
+        NIKKIC_FAKE_IP6_RANGE="$fake_ip6_range" \\
+        NIKKIC_REDIR_PORT="$redir_port" \\
+        NIKKIC_TPROXY_PORT="$tproxy_port" \\
+        NIKKIC_ACTIVATION_UCI_DIR="${NIKKIC_ACTIVATION_UCI_DIR:-}" \\
+        NIKKIC_CN_BYPASS_DIR="$cn_bypass_dir" \\
+        utpl -S "$HIJACK_UT" > "$rendered" || return 1
+    [ -s "$rendered" ] || return 1
+    {
+        printf 'table inet nikkic\\ndelete table inet nikkic\\n'
+        cat "$rendered"
+    } | nft -f - && nft list table inet nikkic >/dev/null 2>&1 &&
+        rm -f "$TEMP_DIR/hijack-guard" "$TEMP_DIR/hijack-guard-backup.nft"
+)
+
+service_run_state() {
+    local service request state result
+    service=$(basename "${basescript:-${initscript:-nikkic}}") || return 2
+    request=$(NIKKIC_PROCD_SERVICE="$service" ucode -e '
+        printf("%J", { name: getenv("NIKKIC_PROCD_SERVICE") });
+    ') || return 2
+    state=$(ubus -t 3 call service list "$request" 2>/dev/null) || return 2
+    result=$(NIKKIC_PROCD_STATE="$state" NIKKIC_PROCD_SERVICE="$service" ucode -e '
+        let state;
+        try {
+            state = json(getenv("NIKKIC_PROCD_STATE"));
+        } catch (e) {
+            print("unknown\\n");
+            exit(0);
+        }
+        const name = getenv("NIKKIC_PROCD_SERVICE");
+        if (type(state) != "object") { print("unknown\\n"); exit(0); }
+        if (!(name in state)) { print("stopped\\n"); exit(0); }
+        const svc = state[name];
+        if (type(svc) != "object") { print("unknown\\n"); exit(0); }
+        const instances = svc.instances;
+        if (type(instances) != "object") { print("unknown\\n"); exit(0); }
+        let unknown = false;
+        for (let k in keys(instances)) {
+            const inst = instances[k];
+            if (type(inst) != "object") {
+                unknown = true;
+                continue;
+            }
+            if (inst.running === true) { print("running\\n"); exit(0); }
+            if (inst.running !== false) unknown = true;
+        }
+        print(unknown ? "unknown\\n" : "stopped\\n");
+    ' 2>/dev/null) || return 2
+    case "$result" in
+        running) return 0 ;;
+        stopped) return 1 ;;
+        *) return 2 ;;
+    esac
+}
+
+save_hijack_snapshot() (
+    set -o pipefail
+    local backup="$TEMP_DIR/hijack-guard-backup.nft" tmp
+    tmp=$(mktemp "$TEMP_DIR/nft-backup.XXXXXX") || return 1
+    trap 'rm -f "$tmp"' EXIT
+    if ! nft -n list table inet nikkic > "$tmp" 2>/dev/null; then
+        log "Proxy" "Could not capture the active nftables table snapshot."
+        return 1
+    fi
+    if [ ! -s "$tmp" ]; then
+        log "Proxy" "Captured nftables table snapshot is empty."
+        return 1
+    fi
+    if ! {
+        printf 'table inet nikkic\\ndelete table inet nikkic\\n'
+        cat "$tmp"
+    } | nft -c -f - >/dev/null 2>&1; then
+        log "Proxy" "Captured nftables table snapshot failed dry-run validation."
+        return 1
+    fi
+    if ! mv -f "$tmp" "$backup"; then
+        log "Proxy" "Could not save the nftables table snapshot."
+        return 1
+    fi
+    trap - EXIT
+)
+
+restore_hijack_snapshot() (
+    set -o pipefail
+    local backup="$TEMP_DIR/hijack-guard-backup.nft"
+    [ -s "$backup" ] || return 1
+    if ! {
+        printf 'table inet nikkic\\ndelete table inet nikkic\\n'
+        cat "$backup"
+    } | nft -f -; then
+        log "Proxy" "Could not atomically restore the nftables table from snapshot."
+        return 1
+    fi
+    if ! nft list table inet nikkic >/dev/null 2>&1; then
+        log "Proxy" "Restored nftables table snapshot could not be verified."
+        return 1
+    fi
+    rm -f "$TEMP_DIR/hijack-guard" "$backup"
+    touch "$TEMP_DIR/hijack-owned"
+    log "Proxy" "Restored the previous nftables table from snapshot."
+)
+
+recover_transition_guard() {
+    local prefer_snapshot="${1:-0}" backup="$TEMP_DIR/hijack-guard-backup.nft" state=0
+    if [ ! -f "$TEMP_DIR/hijack-guard" ]; then
+        rm -f "$backup"
+        return 0
+    fi
+    service_run_state || state=$?
+    case "$state" in
+        0)
+            if [ "$prefer_snapshot" != 1 ] &&
+                refresh_hijack_table_only &&
+                [ ! -f "$TEMP_DIR/hijack-guard" ]; then
+                rm -f "$backup"
+                return 0
+            fi
+            if [ -s "$backup" ] && restore_hijack_snapshot; then
+                return 0
+            fi
+            log "Proxy" "Could not restore the previous hijack table while Concord is still running. Keeping the transition guard, snapshot, and routing records."
+            return 1
+            ;;
+        1)
+            if ! ( NIKKIC_PRESERVE_TABLE=0; cleanup_hijack ); then
+                log "Proxy" "Could not remove the transition guard table after the service stopped."
+                return 1
+            fi
+            rm -f "$backup"
+            return 0
+            ;;
+        *)
+            log "Proxy" "Could not determine whether Concord is running. Keeping the transition guard, snapshot, and recovery records without destructive cleanup."
+            return 1
+            ;;
+    esac
+}
+
+install_restart_guard() (
+    set -o pipefail
+    local snap="${1:-$RUN_DIR/.profile}"
+    local uci_dir="" profile_path="$snap/config.yaml" core_path="$snap/core/config.yaml"
+    [ -f "$TEMP_DIR/hijack-owned" ] || return 0
+    local tables
+    if ! tables=$(nft list tables 2>/dev/null); then
+        log "Proxy" "Could not query nftables tables before installing transition guard."
+        return 1
+    fi
+    if ! printf '%s\\n' "$tables" | grep -Fxq 'table inet nikkic'; then
+        return 0
+    fi
+    [ -f "$profile_path" ] || profile_path="$RUN_PROFILE_PATH"
+    [ -f "$profile_path" ] || return 1
+    if [ -f "$snap/uci/nikkic_activation" ]; then
+        uci_dir="$snap/uci"
+    fi
+    local NIKKIC_ACTIVATION_UCI_DIR="$uci_dir"
+    load_activation_uci || return 1
+    local proxy_enabled core_only
+    config_get_bool proxy_enabled "proxy" "enabled" 0
+    config_get_bool core_only "config" "core_only" 0
+    [ "$proxy_enabled" = 1 ] && [ "$core_only" = 0 ] || return 0
+    local health fake_ip6_range="" rendered had_guard=0 saved_backup=0
+    if health=$(profile_request --max-time 1 'http://localhost/health?activation=1' 2>/dev/null); then
+        fake_ip6_range=$(printf '%s' "$health" | jsonfilter -e '@.fakeIp6Range' 2>/dev/null || :)
+    fi
+    if [ -z "$fake_ip6_range" ] && [ -f "$core_path" ]; then
+        fake_ip6_range=$(derived_fake_ip6_range "$core_path" 2>/dev/null || :)
+    fi
+    rendered=$(mktemp "$TEMP_DIR/nft-guard.XXXXXX") || return 1
+    trap 'rm -f "$rendered"' EXIT
+    NIKKIC_PROFILE_PATH="$profile_path" \\
+        NIKKIC_FAKE_IP6_RANGE="$fake_ip6_range" \\
+        NIKKIC_ACTIVATION_UCI_DIR="$uci_dir" \\
+        utpl -S "$UCODE_DIR/hijack-guard.ut" > "$rendered" || return 1
+    [ -s "$rendered" ] || return 1
+    [ ! -f "$TEMP_DIR/hijack-guard" ] || had_guard=1
+    if [ "$had_guard" = 0 ]; then
+        save_hijack_snapshot || return 1
+        saved_backup=1
+    fi
+    if ! touch "$TEMP_DIR/hijack-guard" "$TEMP_DIR/hijack-owned"; then
+        [ "$had_guard" = 1 ] || rm -f "$TEMP_DIR/hijack-guard"
+        [ "$saved_backup" = 0 ] || rm -f "$TEMP_DIR/hijack-guard-backup.nft"
+        log "Proxy" "Could not record transition guard state."
+        return 1
+    fi
+    if ! {
+        printf 'table inet nikkic\\ndelete table inet nikkic\\n'
+        cat "$rendered"
+    } | nft -f -; then
+        [ "$had_guard" = 1 ] || rm -f "$TEMP_DIR/hijack-guard"
+        [ "$saved_backup" = 0 ] || rm -f "$TEMP_DIR/hijack-guard-backup.nft"
+        return 1
+    fi
+    if ! nft list table inet nikkic >/dev/null 2>&1; then
+        log "Proxy" "Transition guard table could not be verified after installation."
+        return 1
+    fi
+)
+
+wait_prepared_proxy_ready() {
+    local reason="$1"
+    local tcp_mode udp_mode ipv4_proxy ipv6_proxy ipv4_dns_hijack ipv6_dns_hijack
+    config_get tcp_mode "proxy" "tcp_mode"
+    config_get udp_mode "proxy" "udp_mode"
+    config_get_bool ipv4_proxy "proxy" "ipv4_proxy" 0
+    config_get_bool ipv6_proxy "proxy" "ipv6_proxy" 0
+    config_get_bool ipv4_dns_hijack "proxy" "ipv4_dns_hijack" 0
+    config_get_bool ipv6_dns_hijack "proxy" "ipv6_dns_hijack" 0
+    local tproxy_enable=0 tun_enable=0
+    if [ "$tcp_mode" = tproxy ] || [ "$udp_mode" = tproxy ]; then tproxy_enable=1; fi
+    if [ "$tcp_mode" = tun ] || [ "$udp_mode" = tun ]; then tun_enable=1; fi
+    local redir_target="" tproxy_target="" redir_name="" tproxy_name=""
+    local tproxy_tcp=0 tproxy_udp=0
+    PROXY_REDIR_PORT=""
+    PROXY_TPROXY_PORT=""
+    PROXY_FAKE_IP6_RANGE=""
+    if [ "$ipv4_proxy" = 1 ] || [ "$ipv6_proxy" = 1 ]; then
+        if [ "$tcp_mode" = redirect ]; then
+            config_get redir_name "core" "redirect_listener_name"
+            redir_target=$(intercept_target redir-port redir "$redir_name" "$RUN_PROFILE_PATH") || return 1
+            PROXY_REDIR_PORT=${redir_target#* }
+            [ "${redir_target%% *}" != global ] || redir_name=""
+        fi
+        if [ "$tproxy_enable" = 1 ]; then
+            config_get tproxy_name "core" "tproxy_listener_name"
+            tproxy_target=$(intercept_target tproxy-port tproxy "$tproxy_name" "$RUN_PROFILE_PATH") || return 1
+            PROXY_TPROXY_PORT=${tproxy_target#* }
+            [ "${tproxy_target%% *}" != global ] || tproxy_name=""
+            [ "$tcp_mode" != tproxy ] || tproxy_tcp=1
+            [ "$udp_mode" != tproxy ] || tproxy_udp=1
+        fi
+    fi
+    if ! PROXY_FAKE_IP6_RANGE=$(NIKKIC_PROXY4="$ipv4_proxy" NIKKIC_PROXY6="$ipv6_proxy" \\
+        NIKKIC_REDIR_PORT="$PROXY_REDIR_PORT" NIKKIC_REDIR_NAME="$redir_name" \\
+        NIKKIC_TPROXY_PORT="$PROXY_TPROXY_PORT" NIKKIC_TPROXY_NAME="$tproxy_name" \\
+        NIKKIC_TPROXY_TCP="$tproxy_tcp" NIKKIC_TPROXY_UDP="$tproxy_udp" \\
+        "$SH_DIR/health.sh" --wait-proxy "$ipv4_dns_hijack" "$ipv6_dns_hijack" "$tun_enable"); then
+        log "Proxy" "$reason"
+        return 1
+    fi
+}
+
+verify_prepared_proxy() (
+    local NIKKIC_ACTIVATION_UCI_DIR=""
+    if [ -f "$RUN_DIR/.profile/uci/nikkic_activation" ]; then
+        NIKKIC_ACTIVATION_UCI_DIR="$RUN_DIR/.profile/uci"
+    fi
+    load_activation_uci || return 1
+    local proxy_enabled core_only
+    config_get_bool proxy_enabled "proxy" "enabled" 0
+    config_get_bool core_only "config" "core_only" 0
+    if [ "$proxy_enabled" = 0 ] || [ "$core_only" = 1 ]; then
+        return 0
+    fi
+    local PROXY_REDIR_PORT="" PROXY_TPROXY_PORT="" PROXY_FAKE_IP6_RANGE=""
+    wait_prepared_proxy_ready "Concord is not ready for the active profile or required listeners. Hot reload will be rolled back."
+)
+
+refresh_hijack_table_only() (
+    local NIKKIC_ACTIVATION_UCI_DIR=""
+    if [ -f "$RUN_DIR/.profile/uci/nikkic_activation" ]; then
+        NIKKIC_ACTIVATION_UCI_DIR="$RUN_DIR/.profile/uci"
+    fi
+    load_activation_uci || return 1
+    local proxy_enabled core_only
+    config_get_bool proxy_enabled "proxy" "enabled" 0
+    config_get_bool core_only "config" "core_only" 0
+    if [ "$proxy_enabled" = 0 ] || [ "$core_only" = 1 ]; then
+        return 0
+    fi
+    local PROXY_REDIR_PORT="" PROXY_TPROXY_PORT="" PROXY_FAKE_IP6_RANGE=""
+    wait_prepared_proxy_ready "Concord is not ready for the active profile or required listeners. Interception was not updated." || return 1
+    local cn_bypass_dir
+    cn_bypass_dir=$("$SH_DIR/cn-bypass.sh" path) || return 1
+    install_hijack_table "$PROXY_FAKE_IP6_RANGE" "$PROXY_REDIR_PORT" "$PROXY_TPROXY_PORT" "$cn_bypass_dir" || return 1
+    touch "$TEMP_DIR/hijack-owned"
+    log "Proxy" "Hijack rules atomically updated."
+)
+
+apply_firewall_routing_reload() (
+    local NIKKIC_ACTIVATION_UCI_DIR=""
+    if [ -f "$RUN_DIR/.profile/uci/nikkic_activation" ]; then
+        NIKKIC_ACTIVATION_UCI_DIR="$RUN_DIR/.profile/uci"
+    fi
+    load_activation_uci || return 1
+    local proxy_enabled core_only
+    config_get_bool proxy_enabled "proxy" "enabled" 0
+    config_get_bool core_only "config" "core_only" 0
+    if [ "$proxy_enabled" = 0 ] || [ "$core_only" = 1 ]; then
+        ( NIKKIC_PRESERVE_TABLE=0; cleanup_hijack ) || return 1
+        return 0
+    fi
+    ( NIKKIC_PRESERVE_TABLE=1; cleanup_hijack ) || return 1
+    activate_prepared_proxy
+)
+
+uci_reload_fingerprint() {
+    NIKKIC_FP_DIR="$1" NIKKIC_FP_KIND="$2" ucode -e '
+        import { cursor } from "uci";
+        const dir = getenv("NIKKIC_FP_DIR");
+        const kind = getenv("NIKKIC_FP_KIND");
+        const uci = cursor(dir, dir);
+        const all = uci.get_all("nikkic_activation");
+        if (type(all) != "object") exit(1);
+        function clean(sec, skip) {
+            const out = {};
+            if (type(sec) != "object") return out;
+            for (let k in sort(keys(sec))) {
+                if (substr(k, 0, 1) == "." || (skip && index(skip, k) >= 0)) continue;
+                out[k] = sec[k];
+            }
+            return out;
+        }
+        let result;
+        if (kind == "process") {
+            result = clean(all.procd, ["fast_reload", "force_restart"]);
+        } else {
+            result = {
+                core_only: all.config?.core_only ?? "0",
+                proxy_enabled: all.proxy?.enabled ?? "0",
+                tcp_mode: all.proxy?.tcp_mode ?? "",
+                udp_mode: all.proxy?.udp_mode ?? "",
+                ipv4_proxy: all.proxy?.ipv4_proxy ?? "0",
+                ipv6_proxy: all.proxy?.ipv6_proxy ?? "0",
+                routing: clean(all.routing),
+                tun_device: getenv("NIKKIC_FP_TUN_DEV") ?? "",
+                fake_ip6_range: getenv("NIKKIC_FP_FAKE6") ?? "",
+            };
+        }
+        printf("%J\\n", result);
+    '
+}
+
+profile_reload_fingerprint() {
+    yq -M -p=yaml -o=json -I=0 '{
+        "ipv6": .ipv6,
+        "listeners": [.listeners | select(tag == "!!seq") | .[] | select(.type == "tun")],
+        "tun": .tun,
+        "dns": {
+            "fake_ip_range": .dns."fake-ip-range"
+        }
+    } | explode(.)' "$1" | ucode -e '
+        import { stdin } from "fs";
+        const data = json(stdin.read("all"));
+        if (type(data) != "object") exit(1);
+        function norm(v) {
+            if (type(v) == "array") return map(v, norm);
+            if (type(v) != "object") return v;
+            const out = {};
+            for (let k in sort(keys(v))) out[k] = norm(v[k]);
+            return out;
+        }
+        const tun_listeners = type(data.listeners) == "array" ? data.listeners : [];
+        const tun_on = (type(data.tun) == "object" && data.tun.enable === true) || length(tun_listeners) > 0;
+        const result = tun_on ? {
+            tun: data.tun,
+            tun_listeners: tun_listeners,
+            ipv6: data.ipv6,
+            fake_ip_range: data.dns?.fake_ip_range ?? null,
+        } : null;
+        printf("%J\\n", norm(result));
+    '
+}
+
+compute_snapshot_fingerprints() (
+    set -o pipefail
+    local dir="$1"
+    mkdir -p "$dir/fp" || return 1
+    uci_reload_fingerprint "$dir/uci" process > "$dir/fp/procd" || return 1
+    profile_reload_fingerprint "$dir/core/config.yaml" > "$dir/fp/tun" || return 1
+    local NIKKIC_ACTIVATION_UCI_DIR="$dir/uci"
+    load_activation_uci || return 1
+    local proxy_enabled core_only tcp_mode udp_mode ipv4_proxy ipv6_proxy
+    local redir_name="" tproxy_name="" tun_name="" redir_port="" tproxy_port="" tun_device=""
+    config_get_bool proxy_enabled "proxy" "enabled" 0
+    config_get_bool core_only "config" "core_only" 0
+    config_get tcp_mode "proxy" "tcp_mode"
+    config_get udp_mode "proxy" "udp_mode"
+    config_get_bool ipv4_proxy "proxy" "ipv4_proxy" 0
+    config_get_bool ipv6_proxy "proxy" "ipv6_proxy" 0
+    config_get tun_name "core" "tun_listener_name"
+    local fake_ip6_range=""
+    fake_ip6_range=$(derived_fake_ip6_range "$dir/core/config.yaml") || return 1
+    if [ "$proxy_enabled" = 1 ] && [ "$core_only" = 0 ]; then
+        if [ "$tcp_mode" = tun ] || [ "$udp_mode" = tun ]; then
+            tun_device=$(NIKKIC_TUN_LISTENER="$tun_name" yq -M -r '(.tun | select(.enable) | .device) // ([.listeners | select(tag == "!!seq") | .[] | select(.name == strenv(NIKKIC_TUN_LISTENER) and .type == "tun") | .device][0] // "")' "$dir/config.yaml" 2>/dev/null || :)
+        fi
+        if [ "$ipv4_proxy" = 1 ] || [ "$ipv6_proxy" = 1 ]; then
+            if [ "$tcp_mode" = redirect ]; then
+                config_get redir_name "core" "redirect_listener_name"
+                local redir_target
+                redir_target=$(intercept_target redir-port redir "$redir_name" "$dir/config.yaml") || return 1
+                redir_port=${redir_target#* }
+            fi
+            if [ "$tcp_mode" = tproxy ] || [ "$udp_mode" = tproxy ]; then
+                config_get tproxy_name "core" "tproxy_listener_name"
+                local tproxy_target
+                tproxy_target=$(intercept_target tproxy-port tproxy "$tproxy_name" "$dir/config.yaml") || return 1
+                tproxy_port=${tproxy_target#* }
+            fi
+        fi
+    fi
+    NIKKIC_FP_TUN_DEV="$tun_device" NIKKIC_FP_FAKE6="$fake_ip6_range" \\
+        uci_reload_fingerprint "$dir/uci" routing > "$dir/fp/routing" || return 1
+    if [ "$proxy_enabled" = 1 ] && [ "$core_only" = 0 ]; then
+        local cn_bypass_dir rendered="$dir/fp/nft.tmp"
+        cn_bypass_dir=$("$SH_DIR/cn-bypass.sh" path) || return 1
+        NIKKIC_PROFILE_PATH="$dir/config.yaml" \\
+            NIKKIC_FAKE_IP6_RANGE="$fake_ip6_range" \\
+            NIKKIC_REDIR_PORT="$redir_port" \\
+            NIKKIC_TPROXY_PORT="$tproxy_port" \\
+            NIKKIC_ACTIVATION_UCI_DIR="$dir/uci" \\
+            NIKKIC_CN_BYPASS_DIR="$cn_bypass_dir" \\
+            utpl -S "$HIJACK_UT" > "$rendered" || return 1
+        [ -s "$rendered" ] || return 1
+        sha256sum "$rendered" | awk '{ print $1 }' > "$dir/fp/nft.sha256" || return 1
+        rm -f "$rendered"
+        [ -s "$dir/fp/nft.sha256" ] || return 1
+    else
+        printf 'disabled\\n' > "$dir/fp/nft.sha256" || return 1
+    fi
+)
+
+classify_service_reload() (
+    local prev="$1" next="$2" want_hijack=0
+    if [ "${force_restart:-0}" = 1 ] ||
+        [ ! -f "$STARTED_FLAG_PATH" ] ||
+        [ ! -f "$prev/controller.json" ] ||
+        [ ! -f "$prev/fp/procd" ] ||
+        [ ! -f "$prev/fp/tun" ] ||
+        [ ! -f "$prev/fp/routing" ] ||
+        [ ! -f "$prev/fp/nft.sha256" ] ||
+        [ ! -f "$next/fp/procd" ] ||
+        [ ! -f "$next/fp/tun" ] ||
+        [ ! -f "$next/fp/routing" ] ||
+        [ ! -f "$next/fp/nft.sha256" ]; then
+        printf 'restart\\n'
+        return 0
+    fi
+    if ! cmp -s "$prev/controller.json" "$next/controller.json" ||
+        ! cmp -s "$prev/fp/procd" "$next/fp/procd" ||
+        ! cmp -s "$prev/fp/tun" "$next/fp/tun"; then
+        printf 'restart\\n'
+        return 0
+    fi
+    if [ "$proxy_enabled" = 1 ] && [ "$core_only" = 0 ]; then
+        want_hijack=1
+    fi
+    if ! cmp -s "$prev/fp/routing" "$next/fp/routing"; then
+        printf 'firewall-routing\\n'
+        return 0
+    fi
+    if [ "$want_hijack" = 1 ]; then
+        if [ ! -f "$TEMP_DIR/hijack-owned" ]; then
+            printf 'firewall-routing\\n'
+            return 0
+        fi
+        if ! cmp -s "$prev/fp/nft.sha256" "$next/fp/nft.sha256" ||
+            ! nft list table inet nikkic >/dev/null 2>&1 ||
+            [ -f "$TEMP_DIR/hijack-guard" ]; then
+            printf 'firewall-nft\\n'
+            return 0
+        fi
+    elif [ -f "$TEMP_DIR/hijack-owned" ] || nft list table inet nikkic >/dev/null 2>&1; then
+        printf 'firewall-routing\\n'
+        return 0
+    fi
+    printf 'hot\\n'
+)
+
 wait_running_profile() {
-    local attempt
-    for attempt in 1 2 3 4 5; do
+    local attempt=1
+    while [ "$attempt" -le 15 ]; do
         running_profile_matches "$1" "$2" 2>/dev/null && return 0
-        [ "$attempt" = 5 ] || sleep 1
+        [ "$attempt" = 15 ] || sleep 1
+        attempt=$((attempt + 1))
     done
     return 1
 }
@@ -485,22 +1009,33 @@ record_profile_reload() (
     mkdir "$candidate/rollback" || return 1
     printf '%s\\n' "$previous" > "$candidate/rollback/previous" || return 1
     cp -p "$run/core/config.yaml" "$candidate/rollback/core.yaml" || return 1
-    if [ "$mode" = restart ]; then
-        touch "$candidate/rollback/restart" || return 1
-    fi
+    case "$mode" in
+        restart) touch "$candidate/rollback/restart" || return 1 ;;
+        firewall-nft) touch "$candidate/rollback/firewall-nft" || return 1 ;;
+        firewall-routing) touch "$candidate/rollback/firewall-routing" || return 1 ;;
+    esac
     mv "$candidate/rollback" "$run/.profile-reload"
 )
 
 recover_profile_reload() {
-    local run="$1" journal="$1/.profile-reload" previous restore stop_failed=0
+    local run="$1" live="${2:-1}" journal="$1/.profile-reload" previous restore stop_failed=0 run_state=0
     [ -d "$journal" ] || return 0
     IFS= read -r previous < "$journal/previous" || return 1
-    if [ -f "$journal/restart" ] && [ -f "$journal/activation" ] && service_running nikkic; then
-        stop_service_checked || stop_failed=1
+    service_run_state || run_state=$?
+    if [ "$run_state" != 0 ] && [ "$run_state" != 1 ]; then
+        log "Profile" "Could not determine whether Concord is running. Keeping reload recovery state."
+        return 1
+    fi
+    if [ -f "$journal/restart" ] && [ -f "$journal/activation" ] && [ "$run_state" = 0 ]; then
+        if ( NIKKIC_PRESERVE_TABLE="${NIKKIC_PRESERVE_TABLE:-0}"; stop_service_checked ); then
+            run_state=1
+        else
+            stop_failed=1
+        fi
     fi
     if [ "$stop_failed" = 1 ]; then
         : # Restore the published snapshot, keeping the journal for a later retry.
-    elif service_running nikkic; then
+    elif [ "$run_state" = 0 ]; then
         if ! running_profile_matches "$journal/core.yaml" "$run"; then
             apply_running_profile "$journal/core.yaml" "$journal" >/dev/null || :
             running_profile_matches "$journal/core.yaml" "$run" || return 1
@@ -519,12 +1054,26 @@ recover_profile_reload() {
     fi
     [ "$stop_failed" = 0 ] || return 1
     if [ -f "$journal/activation" ]; then
-        cleanup || return 1
-        if [ "${2:-1}" = 1 ]; then
-            start_prepared_profile && wait_running_profile "$journal/core.yaml" "$run" || return 1
+        if [ "$live" = 1 ] && [ -f "$journal/firewall-nft" ] && [ ! -f "$journal/restart" ] && [ "$run_state" = 0 ]; then
+            touch "$STARTED_FLAG_PATH" || return 1
+            refresh_hijack_table_only || return 1
+            sync_service_crontab || return 1
+            wait_running_profile "$journal/core.yaml" "$run" || return 1
+        elif [ "$live" = 1 ] && [ -f "$journal/firewall-routing" ] && [ ! -f "$journal/restart" ] && [ "$run_state" = 0 ]; then
+            touch "$STARTED_FLAG_PATH" || return 1
+            apply_firewall_routing_reload || return 1
+            sync_service_crontab || return 1
+            wait_running_profile "$journal/core.yaml" "$run" || return 1
+        else
+            ( NIKKIC_PRESERVE_TABLE="${NIKKIC_PRESERVE_TABLE:-0}"; cleanup ) || return 1
+            if [ "$live" = 1 ]; then
+                start_prepared_profile && wait_running_profile "$journal/core.yaml" "$run" || return 1
+            fi
         fi
+    elif [ "$live" = 1 ] && [ "$run_state" = 0 ]; then
+        sync_service_crontab || return 1
     fi
-    [ "${2:-1}" != 0 ] || return 0
+    [ "$live" != 0 ] || return 0
     finish_profile_reload "$journal"
 }
 
@@ -588,14 +1137,19 @@ publish_service_profile() (
     if [ -d "$candidate/uci" ]; then
         mv "$candidate/uci" "$snapshot/uci" || return 1
     fi
+    if [ -d "$candidate/fp" ]; then
+        mv "$candidate/fp" "$snapshot/fp" || return 1
+    fi
     target=".profiles/${snapshot##*/}"
     ln -s "$target" "$candidate/profile-link" || return 1
     if [ "$activate" != 0 ]; then
         record_profile_reload "$candidate" "$run" "$previous" "$activate" || return 1
     fi
-    if [ "$activate" = 1 ]; then
-        apply_running_profile "$snapshot/core/config.yaml" "$candidate" > "$candidate/apply-error" || return 1
-    fi
+    case "$activate" in
+        1|hot|firewall-nft|firewall-routing)
+            apply_running_profile "$snapshot/core/config.yaml" "$candidate" > "$candidate/apply-error" || return 1
+            ;;
+    esac
     # No reader sees any newly published file until the whole snapshot is selected.
     rename_profile_link "$candidate/profile-link" "$run/.profile" || return 1
     snapshot=""
@@ -610,7 +1164,7 @@ publish_service_profile() (
 
 prepare_service_profile() (
     set -o pipefail
-    local candidate validation_input="${1:-}" activate="${2:-0}"
+    local candidate validation_input="${1:-}" activate="${2:-0}" mode_file="${3:-}"
     candidate=$(mktemp -d "$RUN_DIR/.candidate.XXXXXX") || return 1
     reject_profile() {
         log "Profile" "$1"
@@ -634,10 +1188,11 @@ prepare_service_profile() (
     trap publish_config_check EXIT
     [ -n "$validation_input" ] || "$SH_DIR/first-boot.sh" || return 1
     config_load nikkic
-    local profile core_only proxy_ipv6_prefer
+    local profile core_only proxy_ipv6_prefer force_restart
     config_get profile "config" "profile"
     config_get_bool core_only "config" "core_only" 0
     config_get_bool proxy_ipv6_prefer "mixin" "proxy_ipv6_prefer" 0
+    config_get_bool force_restart "procd" "force_restart" 0
 """ + settings + """
     if [ -z "$validation_input" ] && [ "$proxy_enabled" = 1 ] && [ "$core_only" = 0 ] && host_has_nikki; then
         reject_profile "Disable the existing Nikki before enabling transparent proxying."
@@ -681,7 +1236,16 @@ prepare_service_profile() (
     mkdir "$candidate/uci" || return 1
     # A private copy of the applied UCI lets rollback restore the previous procd and firewall settings.
     uci -q export nikkic | sed '/^package /d' > "$candidate/uci/nikkic_activation" || return 1
-    if ! publish_service_profile "$candidate" "$RUN_DIR" "$activate"; then
+    compute_snapshot_fingerprints "$candidate" || rm -rf "$candidate/fp"
+    if [ "$activate" = auto ]; then
+        activate=$(classify_service_reload "$RUN_DIR/.profile" "$candidate")
+    fi
+    if [ -n "$mode_file" ]; then
+        printf '%s\\n' "$activate" > "$mode_file" || return 1
+    fi
+    local publish_mode="$activate"
+    [ "$publish_mode" != start ] || publish_mode=0
+    if ! publish_service_profile "$candidate" "$RUN_DIR" "$publish_mode"; then
         local apply_error=""
         if [ -s "$candidate/apply-error" ]; then
             IFS= read -r apply_error < "$candidate/apply-error" || :
@@ -732,7 +1296,7 @@ stop_service_checked() {
     # procd_kill can lose the ubus exit status. A successful delete also replies
     # before procd has reaped the process, so confirm the instance is gone.
     ubus -t 3 call service delete "$request" >/dev/null 2>&1 || status=$?
-    for attempt in 1 2 3 4 5 6 7; do
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
         state=$(ubus -t 3 call service list "$request") || return 1
         if NIKKIC_PROCD_STATE="$state" NIKKIC_PROCD_SERVICE="$service" NIKKIC_PROCD_INSTANCE="$instance" ucode -e '
             const state = json(getenv("NIKKIC_PROCD_STATE"));
@@ -747,19 +1311,72 @@ stop_service_checked() {
             return
         fi
         [ "$status" = 0 ] || return "$status"
-        [ "$attempt" = 7 ] || sleep 1
+        [ "$attempt" = 10 ] || sleep 1
     done
     return 1
 }
 
-restart() {
-    local stop_status=0
-    procd_lock
+restart_service_with_policy() {
+    local strict_guard="$1" stop_status=0 start_status=0 enabled=0 guarded=0 guard_status=0
+    shift
+    procd_lock || return 1
+    if ! config_load nikkic 2>/dev/null; then
+        if [ "$strict_guard" = 1 ]; then
+            log "Proxy" "Could not load UCI configuration. Scheduled restart aborted to keep the running service."
+            return 1
+        fi
+        log "Proxy" "Could not load UCI configuration. Proceeding with manual restart."
+    else
+        config_get_bool enabled "config" "enabled" 0
+    fi
+    if [ "$enabled" = 1 ]; then
+        install_restart_guard || guard_status=$?
+        if [ "$guard_status" != 0 ]; then
+            if [ "$strict_guard" = 1 ]; then
+                log "Proxy" "Transition guard could not be installed. Scheduled restart aborted to keep the running service."
+                if [ -f "$TEMP_DIR/hijack-guard" ] || [ -f "$TEMP_DIR/hijack-guard-backup.nft" ]; then
+                    recover_transition_guard || :
+                fi
+                return 1
+            fi
+            log "Proxy" "Transition guard could not be installed. Proceeding with an unguarded manual restart; a brief protection gap may occur."
+        elif [ -f "$TEMP_DIR/hijack-guard" ]; then
+            guarded=1
+        fi
+    fi
     trap '' TERM
-    stop_service_checked "$@" || stop_status=$?
+    ( NIKKIC_PRESERVE_TABLE="$guarded"; stop_service_checked "$@" ) || stop_status=$?
     trap - TERM
-    [ "$stop_status" = 0 ] || return "$stop_status"
-    start "$@"
+    if [ "$stop_status" != 0 ]; then
+        if [ -f "$TEMP_DIR/hijack-guard" ] || [ -f "$TEMP_DIR/hijack-guard-backup.nft" ]; then
+            recover_transition_guard || :
+        fi
+        return "$stop_status"
+    fi
+    start "$@" || start_status=$?
+    if [ "$start_status" = 0 ]; then
+        if [ -f "$TEMP_DIR/hijack-guard" ]; then
+            if ! ( NIKKIC_PRESERVE_TABLE=0; cleanup_hijack ); then
+                log "Proxy" "Could not remove the transition guard table after restart."
+                start_status=1
+            fi
+        else
+            rm -f "$TEMP_DIR/hijack-guard-backup.nft"
+        fi
+    elif [ -f "$TEMP_DIR/hijack-guard" ] || [ -f "$TEMP_DIR/hijack-guard-backup.nft" ]; then
+        recover_transition_guard || :
+    fi
+    return "$start_status"
+}
+
+extra_command "scheduled_restart" "Restart the service on schedule with transition guard"
+
+scheduled_restart() {
+    restart_service_with_policy 1 "$@"
+}
+
+restart() {
+    restart_service_with_policy 0 "$@"
 }
 
 reload_service() (
@@ -774,8 +1391,14 @@ reload_service() (
     lock_service_profile "$RUN_DIR" || return 1
     local NIKKIC_PROFILE_LOCKED=1 failed=0 journal="$RUN_DIR/.profile-reload"
     if [ "$upgrade" = 1 ]; then
-        local active_pid
-        [ "$enabled" = 1 ] && service_running nikkic || return 0
+        local active_pid upgrade_state=0
+        [ "$enabled" = 1 ] || return 0
+        service_run_state || upgrade_state=$?
+        if [ "$upgrade_state" = 1 ]; then
+            return 0
+        elif [ "$upgrade_state" != 0 ]; then
+            return 1
+        fi
         active_pid=$(ubus -t 3 call service list '{"name":"nikkic"}') || return 1
         active_pid=$(printf '%s' "$active_pid" | jsonfilter -e '@.nikkic.instances.nikkic.pid')
         [ -n "$active_pid" ] && [ "$active_pid" = "${2:-}" ] || return 0
@@ -788,38 +1411,129 @@ reload_service() (
         log "Profile" "Previous reload recovery is still pending."
         return 1
     fi
-    local activate=0
+    local requested=start mode=start mode_file
     if [ "$upgrade" = 1 ]; then
         # The old process must keep its configuration until it has stopped.
-        activate=restart
-    elif service_running nikkic; then
-        activate=1
+        requested=restart
+    elif service_run_state; then
+        requested=auto
+    else
+        local reload_run_state=$?
+        if [ "$reload_run_state" != 1 ]; then
+            log "Profile" "Could not determine whether Concord is running. Aborting reload."
+            return 1
+        fi
     fi
-    prepare_service_profile "" "$activate" || failed=1
+    mode_file=$(mktemp "$RUN_DIR/.reload-mode.XXXXXX") || return 1
+    trap 'rm -f "$mode_file"' EXIT
+    prepare_service_profile "" "$requested" "$mode_file" || failed=1
     if [ "$failed" = 0 ]; then
-        if [ -d "$journal" ]; then
-            touch "$journal/activation" || failed=1
-        fi
-        if [ "$failed" = 0 ]; then
-            if [ "$upgrade" = 1 ]; then
-                stop_service_checked || failed=1
-            else
+        IFS= read -r mode < "$mode_file" || failed=1
+    fi
+    if [ "$failed" = 0 ]; then
+        local guarded=0
+        case "$mode" in
+            hot)
+                verify_prepared_proxy || failed=1
+                if [ "$failed" = 0 ]; then
+                    sync_service_crontab || failed=1
+                fi
+                if [ "$failed" = 0 ]; then
+                    wait_running_profile "$RUN_DIR/.profile/core/config.yaml" "$RUN_DIR" || failed=1
+                fi
+                ;;
+            firewall-nft)
+                if [ -d "$journal" ]; then
+                    touch "$journal/activation" || failed=1
+                fi
+                if [ "$failed" = 0 ]; then
+                    refresh_hijack_table_only || failed=1
+                fi
+                if [ "$failed" = 0 ]; then
+                    sync_service_crontab || failed=1
+                fi
+                if [ "$failed" = 0 ]; then
+                    wait_running_profile "$RUN_DIR/.profile/core/config.yaml" "$RUN_DIR" || failed=1
+                fi
+                ;;
+            firewall-routing)
+                if [ -d "$journal" ]; then
+                    touch "$journal/activation" || failed=1
+                fi
+                if [ "$failed" = 0 ]; then
+                    apply_firewall_routing_reload || failed=1
+                fi
+                if [ "$failed" = 0 ]; then
+                    sync_service_crontab || failed=1
+                fi
+                if [ "$failed" = 0 ]; then
+                    wait_running_profile "$RUN_DIR/.profile/core/config.yaml" "$RUN_DIR" || failed=1
+                fi
+                ;;
+            restart)
+                local prev_snap="" guard_status=0
+                if [ -f "$journal/previous" ]; then
+                    IFS= read -r prev_snap < "$journal/previous" || :
+                fi
+                if [ -n "$prev_snap" ] && [ -d "$RUN_DIR/$prev_snap" ]; then
+                    install_restart_guard "$RUN_DIR/$prev_snap" || guard_status=$?
+                else
+                    install_restart_guard || guard_status=$?
+                fi
+                if [ "$guard_status" != 0 ]; then
+                    if [ "$upgrade" = 1 ]; then
+                        log "Proxy" "Transition guard could not be installed during post-upgrade restart. Proceeding with an unguarded restart; a brief protection gap may occur."
+                    else
+                        log "Proxy" "Transition guard could not be installed. Aborting restart and keeping the running service."
+                        failed=1
+                    fi
+                fi
+                if [ "$failed" = 0 ]; then
+                    [ ! -f "$TEMP_DIR/hijack-guard" ] || guarded=1
+                    if [ -d "$journal" ]; then
+                        touch "$journal/activation" || failed=1
+                    fi
+                fi
+                if [ "$failed" = 0 ]; then
+                    ( NIKKIC_PRESERVE_TABLE="$guarded"; stop_service_checked ) || failed=1
+                fi
+                if [ "$failed" = 0 ]; then
+                    start_prepared_profile || failed=1
+                fi
+                if [ "$failed" = 0 ]; then
+                    wait_running_profile "$RUN_DIR/.profile/core/config.yaml" "$RUN_DIR" || failed=1
+                fi
+                if [ "$failed" = 0 ] && [ -f "$TEMP_DIR/hijack-guard" ]; then
+                    ( NIKKIC_PRESERVE_TABLE=0; cleanup_hijack ) || failed=1
+                fi
+                ;;
+            *)
                 cleanup || failed=1
-            fi
-            if [ "$failed" = 0 ]; then
-                start_prepared_profile || failed=1
-            fi
-        fi
-        if [ "$failed" = 0 ]; then
-            wait_running_profile "$RUN_DIR/.profile/core/config.yaml" "$RUN_DIR" || failed=1
-        fi
+                if [ "$failed" = 0 ]; then
+                    start_prepared_profile || failed=1
+                fi
+                if [ "$failed" = 0 ]; then
+                    wait_running_profile "$RUN_DIR/.profile/core/config.yaml" "$RUN_DIR" || failed=1
+                fi
+                ;;
+        esac
         if [ "$failed" = 0 ] && [ -d "$journal" ]; then
             finish_profile_reload "$journal" || failed=1
         fi
     fi
     if [ "$failed" = 1 ]; then
-        if ! recover_profile_reload "$RUN_DIR"; then
+        local preserve_guard=0 prefer_snapshot=0
+        [ ! -f "$TEMP_DIR/hijack-guard" ] || preserve_guard=1
+        if ! ( NIKKIC_PRESERVE_TABLE="$preserve_guard"; recover_profile_reload "$RUN_DIR" ); then
             log "Profile" "Could not restore the previous activation. Recovery state was retained."
+            if [ -f "$journal/previous" ]; then
+                local prev_link=""
+                IFS= read -r prev_link < "$journal/previous" || :
+                [ "$(readlink "$RUN_DIR/.profile" 2>/dev/null || :)" = "$prev_link" ] || prefer_snapshot=1
+            fi
+        fi
+        if [ -f "$TEMP_DIR/hijack-guard" ] || [ -f "$TEMP_DIR/hijack-guard-backup.nft" ]; then
+            recover_transition_guard "$prefer_snapshot" || :
         fi
         return 1
     fi
@@ -860,35 +1574,9 @@ init = replace_once(
 \t\t\tdone
 \t\t\tlog "Proxy" "TUN device is online."
 \t\tfi
-\t\tlocal ipv4_dns_hijack ipv6_dns_hijack
-\t\tconfig_get_bool ipv4_dns_hijack "proxy" "ipv4_dns_hijack" 0
-\t\tconfig_get_bool ipv6_dns_hijack "proxy" "ipv6_dns_hijack" 0
-\t\tlocal fake_ip6_range redir_target="" tproxy_target="" redir_name="" tproxy_name=""
-\t\tlocal redir_port="" tproxy_port="" tproxy_tcp=0 tproxy_udp=0
-\t\tif [ "$ipv4_proxy" = 1 ] || [ "$ipv6_proxy" = 1 ]; then
-\t\t\tif [ "$tcp_mode" = redirect ]; then
-\t\t\t\tconfig_get redir_name "core" "redirect_listener_name"
-\t\t\t\tredir_target=$(intercept_target redir-port redir "$redir_name" "$RUN_PROFILE_PATH") || return 1
-\t\t\t\tredir_port=${redir_target#* }
-\t\t\t\t[ "${redir_target%% *}" != global ] || redir_name=""
-\t\t\tfi
-\t\t\tif [ "$tproxy_enable" = 1 ]; then
-\t\t\t\tconfig_get tproxy_name "core" "tproxy_listener_name"
-\t\t\t\ttproxy_target=$(intercept_target tproxy-port tproxy "$tproxy_name" "$RUN_PROFILE_PATH") || return 1
-\t\t\t\ttproxy_port=${tproxy_target#* }
-\t\t\t\t[ "${tproxy_target%% *}" != global ] || tproxy_name=""
-\t\t\t\t[ "$tcp_mode" != tproxy ] || tproxy_tcp=1
-\t\t\t\t[ "$udp_mode" != tproxy ] || tproxy_udp=1
-\t\t\tfi
-\t\tfi
-\t\tif ! fake_ip6_range=$(NIKKIC_PROXY4="$ipv4_proxy" NIKKIC_PROXY6="$ipv6_proxy" \\
-\t\t\tNIKKIC_REDIR_PORT="$redir_port" NIKKIC_REDIR_NAME="$redir_name" \\
-\t\t\tNIKKIC_TPROXY_PORT="$tproxy_port" NIKKIC_TPROXY_NAME="$tproxy_name" \\
-\t\t\tNIKKIC_TPROXY_TCP="$tproxy_tcp" NIKKIC_TPROXY_UDP="$tproxy_udp" \\
-\t\t\t"$SH_DIR/health.sh" --wait-proxy "$ipv4_dns_hijack" "$ipv6_dns_hijack" "$tun_enable"); then
-\t\t\tlog "Proxy" "Concord is not ready for the active profile or required listeners. Interception was not installed."
-\t\t\treturn 1
-\t\tfi
+\t\tlocal PROXY_REDIR_PORT="" PROXY_TPROXY_PORT="" PROXY_FAKE_IP6_RANGE=""
+\t\twait_prepared_proxy_ready "Concord is not ready for the active profile or required listeners. Interception was not installed." || return 1
+\t\tlocal fake_ip6_range="$PROXY_FAKE_IP6_RANGE" redir_port="$PROXY_REDIR_PORT" tproxy_port="$PROXY_TPROXY_PORT"
 \t\ttouch "$TEMP_DIR/hijack-owned"
 """,
 )
@@ -950,8 +1638,7 @@ init = init[:begin] + """\t\tif [ "$tun_enable" = 1 ]; then
 \t\tfi
 \t\tlocal cn_bypass_dir
 \t\tcn_bypass_dir=$("$SH_DIR/cn-bypass.sh" path) || { abort_hijack; return 1; }
-\t\tif ! (set -o pipefail; NIKKIC_FAKE_IP6_RANGE="$fake_ip6_range" NIKKIC_REDIR_PORT="$redir_port" NIKKIC_TPROXY_PORT="$tproxy_port" NIKKIC_ACTIVATION_UCI_DIR="${NIKKIC_ACTIVATION_UCI_DIR:-}" NIKKIC_CN_BYPASS_DIR="$cn_bypass_dir" utpl -S "$HIJACK_UT" | nft -f -) ||
-\t\t\t! nft list table inet nikkic >/dev/null 2>&1; then
+\t\tif ! install_hijack_table "$fake_ip6_range" "$redir_port" "$tproxy_port" "$cn_bypass_dir"; then
 \t\t\tabort_hijack
 \t\t\treturn 1
 \t\tfi
@@ -1046,8 +1733,12 @@ init = init[:begin] + """\t\tlocal device shared=0 current=0 routing_failed=0 br
 \t\t\tlog "Proxy" "Could not remove the old routes. Keeping their cleanup record."
 \t\t\trouting_failed=1
 \t\tfi
-\t\tif [ "$routing_failed" = 0 ] && [ "$bridge_failed" = 0 ] && [ ! -f "$TEMP_DIR/hijack-routing" ] && [ ! -f "$TEMP_DIR/hijack-entries" ] && { [ "$shared" = 0 ] || [ "$current" = 1 ]; }; then
-\t\t\trm -f "$TEMP_DIR/tun-device" "$TEMP_DIR/hijack-owned"
+\t\tif [ "$routing_failed" = 0 ] && [ "$bridge_failed" = 0 ] && [ ! -f "$TEMP_DIR/hijack-routing" ] && { [ "$shared" = 0 ] || [ "$current" = 1 ]; }; then
+\t\t\tif [ "${NIKKIC_PRESERVE_TABLE:-0}" = 1 ]; then
+\t\t\t\trm -f "$TEMP_DIR/tun-device"
+\t\t\telif [ ! -f "$TEMP_DIR/hijack-entries" ]; then
+\t\t\t\trm -f "$TEMP_DIR/tun-device" "$TEMP_DIR/hijack-owned"
+\t\t\tfi
 \t\tfi
 """ + init[end:]
 init = replace_once(init, '\tif [ -f "$TEMP_DIR/hijack-owned" ]; then\n',
@@ -1074,7 +1765,7 @@ init = replace_once(
     'abort_hijack() {\n'
     '\tlog "Proxy" "Hijack failed. Cleaning up routing and firewall changes."\n'
     '\trm -f "$STARTED_FLAG_PATH"\n'
-    '\tcleanup_hijack\n'
+    '\t( NIKKIC_PRESERVE_TABLE=0; cleanup_hijack )\n'
     '}\n\ncleanup() {',
 )
 init = replace_once(init, '\trm -f "$STARTED_FLAG_PATH"\n\tcleanup_hijack\n\t# delete cron\n', """\t(
@@ -1105,12 +1796,17 @@ init = replace_once(
     init,
     '\t\tlocal device shared=0 current=0 routing_failed=0 bridge_failed=0\n',
     """\t\tlocal device shared=0 current=0 routing_failed=0 bridge_failed=0 table_failed=0
-        if ! nft delete table inet nikkic >/dev/null 2>&1; then
-            local tables
-            if ! tables=$(nft list tables 2>/dev/null) ||
-                printf '%s\\n' "$tables" | grep -Fxq 'table inet nikkic'; then
-                log "Proxy" "Could not remove the firewall table. Keeping its cleanup records."
-                table_failed=1
+        if [ "${NIKKIC_PRESERVE_TABLE:-0}" != 1 ]; then
+            if ! nft delete table inet nikkic >/dev/null 2>&1; then
+                local tables
+                if ! tables=$(nft list tables 2>/dev/null) ||
+                    printf '%s\\n' "$tables" | grep -Fxq 'table inet nikkic'; then
+                    log "Proxy" "Could not remove the firewall table. Keeping its cleanup records."
+                    table_failed=1
+                fi
+            fi
+            if [ "$table_failed" = 0 ]; then
+                rm -f "$TEMP_DIR/hijack-guard" "$TEMP_DIR/hijack-guard-backup.nft"
             fi
         fi
 """,
@@ -1119,7 +1815,11 @@ init = replace_once(
     init,
     '\t\t\t\trm -f "$TEMP_DIR/hijack-entries"\n',
     '\t\t\t\tif [ "$table_failed" = 0 ] && [ "$bridge_failed" = 0 ]; then\n'
-    '\t\t\t\t\trm -f "$TEMP_DIR/hijack-entries" || routing_failed=1\n'
+    '\t\t\t\t\tif [ "${NIKKIC_PRESERVE_TABLE:-0}" = 1 ]; then\n'
+    '\t\t\t\t\t\t: > "$TEMP_DIR/hijack-entries" || routing_failed=1\n'
+    '\t\t\t\t\telse\n'
+    '\t\t\t\t\t\trm -f "$TEMP_DIR/hijack-entries" || routing_failed=1\n'
+    '\t\t\t\t\tfi\n'
     '\t\t\t\tfi\n',
 )
 init = replace_once(
@@ -1202,6 +1902,13 @@ for directory in ("scripts", "ucode"):
                 '\tapk list -I "nikkic"\n\tapk list -I "luci-app-nikkic"\nfi',
                 '\tapk list -I "luci-app-nikki-concord"\nfi\n/etc/nikkic/scripts/core.sh -v',
             )
+        if file.name == "include.uc":
+            content = replace_once(
+                content,
+                "const process = popen('yq -M -p yaml -o json /etc/nikkic/run/config.yaml');",
+                "const profile_path = getenv('NIKKIC_PROFILE_PATH') || '/etc/nikkic/run/config.yaml';\n"
+                "\tconst process = popen(`yq -M -p yaml -o json '${replace(profile_path, \"'\", \"'\\\\''\")}'`);",
+            )
         if file.name == "mixin.uc":
             content = replace_once(
                 content,
@@ -1265,7 +1972,19 @@ config['tun']['congestion-controller'] = congestion;""")
             content = replace_once(content,
                 "fake_ip6_range = profile['dns']['fake-ip-range6'];",
                 "fake_ip6_range = getenv('NIKKIC_FAKE_IP6_RANGE') || null;")
+            for set_block, fixed_block in (
+                ("\tset dns_hijack_nfproto {\n\t\ttype nf_proto\n\t\tflags interval\n",
+                 "\tset dns_hijack_nfproto {\n\t\ttype nf_proto\n"),
+                ("\tset proxy_nfproto {\n\t\ttype nf_proto\n\t\tflags interval\n",
+                 "\tset proxy_nfproto {\n\t\ttype nf_proto\n"),
+                ("\tset lan_inbound_device {\n\t\ttype ifname\n\t\tflags interval\n\t\tauto-merge\n",
+                 "\tset lan_inbound_device {\n\t\ttype ifname\n"),
+                ("\tset bypass_dscp {\n\t\ttype dscp\n\t\tflags interval\n\t\tauto-merge\n",
+                 "\tset bypass_dscp {\n\t\ttype dscp\n"),
+            ):
+                content = replace_once(content, set_block, fixed_block)
         put(f"etc/nikkic/{directory}/{file.name}", content, 0o755)
+put("etc/nikkic/ucode/hijack-guard.ut", project / "files/hijack-guard.ut", 0o755)
 put("etc/nikkic/mixin.yaml", renamed((upstream / "mixin.yaml").read_text()))
 put("etc/nikkic/profiles/default.yaml", project / "files/default.yaml", 0o600)
 for directory in ("subscriptions", "run/core/providers/rule", "run/core/providers/proxy"):
@@ -1284,7 +2003,7 @@ put("etc/nikkic/scripts/firewall_include.sh", project / "files/firewall-include.
 keep = renamed((upstream / "nikki.upgrade").read_text()).replace("/run/providers/", "/run/core/providers/")
 put(
     "lib/upgrade/keep.d/nikkic",
-    keep + "/etc/nikkic/run/core/rules/\n/etc/nikkic/run/core/proxies/\n/etc/nikkic/run/selections.json\n/etc/nikkic/tsnet/enabled\n/etc/nikkic/cn-bypass/\n",
+    keep + "/etc/nikkic/run/core/rules/\n/etc/nikkic/run/core/proxies/\n/etc/nikkic/run/core/fake-ip.cache\n/etc/nikkic/run/core/fake-ip6.cache\n/etc/nikkic/run/selections.json\n/etc/nikkic/tsnet/enabled\n/etc/nikkic/cn-bypass/\n",
 )
 put("etc/nikkic/scripts/core.sh", project / "files/core.sh", 0o755)
 put("etc/nikkic/scripts/health.sh", project / "files/health.sh", 0o755)
@@ -2283,8 +3002,8 @@ const callDeleteProfile = rpc.declare({
         elif source.name == "app.js":
             text = text.replace("_('Nikki')", "_('Nikki Concord')")
             fast_reload = "        o = s.taboption('general', form.Flag, 'fast_reload', _('Fast Reload'));"
-            text = replace_once(text, fast_reload, fast_reload + """
-        o.description = _('After changing the controller address, API secret, TLS settings, or dashboard download URL, restart the service to apply the changes.');""")
+            text = replace_once(text, fast_reload, """        o = s.taboption('general', form.Flag, 'force_restart', _('Always Full Restart'));
+        o.description = _('Default reloads automatically choose hot reload, atomic nftables update, or full restart. Enable this to always perform a full restart on every reload.');""")
             text = replace_once(text, "https://github.com/nikkinikki-org/OpenWrt-nikki/wiki",
                                 "https://github.com/user-7392/nikki-concord#下载安装")
             text = replace_once(text, "            nikkic.listProfiles()", """            nikkic.listProfiles(),

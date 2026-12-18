@@ -29,7 +29,8 @@ if [ "${1:-}" = --wait-proxy ]; then
             --data-urlencode "tproxyUdp=${NIKKIC_TPROXY_UDP:-0}" \
             http://localhost/health
     }
-    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    attempt=1
+    while [ "$attempt" -le 30 ]; do
         if state=$(activation_health) &&
             [ "$(printf '%s' "$state" | jsonfilter -e '@.currentProfile')" = true ] &&
             { [ "$tun" != 1 ] || [ "$(printf '%s' "$state" | jsonfilter -e '@.tunReady')" = true ]; } &&
@@ -40,7 +41,8 @@ if [ "${1:-}" = --wait-proxy ]; then
             printf '%s' "$state" | jsonfilter -e '@.fakeIp6Range'
             exit $?
         fi
-        [ "$attempt" = 10 ] || sleep 1
+        [ "$attempt" = 30 ] || sleep 1
+        attempt=$((attempt + 1))
     done
     exit 1
 fi

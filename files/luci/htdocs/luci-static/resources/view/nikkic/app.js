@@ -95,7 +95,7 @@ const appSpec = {
         function readSnapshot() {
             const snap = {
                 profile: uci.get('nikkic', 'config', 'profile') || (allProfiles[0] ? allProfiles[0].id : ''),
-                fast_reload: uci.get('nikkic', 'procd', 'fast_reload') === '1',
+                force_restart: uci.get('nikkic', 'procd', 'force_restart') === '1',
                 core_only: uci.get('nikkic', 'config', 'core_only') === '1',
                 scheduled_restart: uci.get('nikkic', 'config', 'scheduled_restart') === '1',
                 scheduled_restart_cron: uci.get('nikkic', 'config', 'scheduled_restart_cron') || '0 3 * * *',
@@ -121,7 +121,7 @@ const appSpec = {
         async function commitDraft() {
             const submitted = Object.assign({}, draft);
             if (submitted.profile !== initial.profile) uci.set('nikkic', 'config', 'profile', submitted.profile || '');
-            if (submitted.fast_reload !== initial.fast_reload) uci.set('nikkic', 'procd', 'fast_reload', submitted.fast_reload ? '1' : '0');
+            if (submitted.force_restart !== initial.force_restart) uci.set('nikkic', 'procd', 'force_restart', submitted.force_restart ? '1' : '0');
             if (submitted.core_only !== initial.core_only) uci.set('nikkic', 'config', 'core_only', submitted.core_only ? '1' : '0');
             if (submitted.scheduled_restart !== initial.scheduled_restart) uci.set('nikkic', 'config', 'scheduled_restart', submitted.scheduled_restart ? '1' : '0');
             if (submitted.scheduled_restart_cron !== initial.scheduled_restart_cron) uci.set('nikkic', 'config', 'scheduled_restart_cron', submitted.scheduled_restart_cron || '0 3 * * *');
@@ -292,15 +292,15 @@ const appSpec = {
             });
         }
 
-        // Row 2: 4 compact vertical blocks (Fast Reload, Core Only, Scheduled Restart, Start Delay)
-        const fastChk = E('input', { type: 'checkbox', class: 'nk-check' });
+        // Row 2: 4 compact vertical blocks (Always Full Restart, Core Only, Scheduled Restart, Start Delay)
+        const forceRestartChk = E('input', { type: 'checkbox', class: 'nk-check' });
         const coreOnlyChk = E('input', { type: 'checkbox', class: 'nk-check' });
         const schedChk = E('input', { type: 'checkbox', class: 'nk-check' });
         const cronInput = E('input', { type: 'text', class: 'nk-input nk-mono', placeholder: '0 3 * * *' });
         const cronHint = E('p', { class: 'nk-field-desc' }, _('Restart the core service periodically on the configured Cron schedule'));
         const delayInput = E('input', { type: 'text', class: 'nk-input', placeholder: _('Start Immediately (sec)') });
 
-        fastChk.addEventListener('change', function () { draft.fast_reload = fastChk.checked; refreshDirty(); });
+        forceRestartChk.addEventListener('change', function () { draft.force_restart = forceRestartChk.checked; refreshDirty(); });
         coreOnlyChk.addEventListener('change', function () { draft.core_only = coreOnlyChk.checked; refreshDirty(); });
         schedChk.addEventListener('change', function () {
             draft.scheduled_restart = schedChk.checked;
@@ -314,10 +314,10 @@ const appSpec = {
         const optsGrid = E('div', { class: 'nk-tofu-grid' }, [
             E('div', { class: 'nk-field' }, [
                 E('label', { class: 'nk-field-head', style: 'cursor:pointer;' }, [
-                    E('span', { class: 'nk-field-title' }, _('Fast Reload')),
-                    fastChk
+                    E('span', { class: 'nk-field-title' }, _('Always Full Restart')),
+                    forceRestartChk
                 ]),
-                E('p', { class: 'nk-field-desc' }, _('After changing the controller address, API secret, TLS settings, or dashboard download URL, restart the service to apply the changes.'))
+                E('p', { class: 'nk-field-desc' }, _('Default reloads automatically choose hot reload, atomic nftables update, or full restart. Enable this to always perform a full restart on every reload.'))
             ]),
             E('div', { class: 'nk-field' }, [
                 E('label', { class: 'nk-field-head', style: 'cursor:pointer;' }, [
@@ -593,7 +593,7 @@ const appSpec = {
 
         function syncFormUI() {
             profileCardNodes.forEach(function (c) { c.classList.toggle('is-selected', c.dataset.profile === draft.profile); });
-            fastChk.checked = !!draft.fast_reload;
+            forceRestartChk.checked = !!draft.force_restart;
             coreOnlyChk.checked = !!draft.core_only;
             schedChk.checked = !!draft.scheduled_restart;
             cronInput.value = draft.scheduled_restart_cron;

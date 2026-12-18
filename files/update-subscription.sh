@@ -56,17 +56,21 @@ download_subscription_file() {
     fi
     set -- -sf -m 120 --connect-timeout 15 --speed-limit 1 --speed-time 15 \
         -L -A "$agent" -D "$headers" -o "$output" -- "$url"
-    curl "$@" || status=$?
-    if [ "$status" != 0 ]; then
-        log "Profile" "Subscription request failed on the current route (curl exit $status)."
+    if [ ! -f "$TEMP_DIR/hijack-guard" ]; then
+        curl "$@" || status=$?
+        if [ "$status" != 0 ]; then
+            log "Profile" "Subscription request failed on the current route (curl exit $status)."
+        fi
+        # A different route can help transport and HTTP failures; local I/O failures cannot.
+        case "$status" in
+            0) return 0 ;;
+            5|6|7|16|18|22|28|35|52|55|56|60|92|95|96|97) ;;
+            *) return "$status" ;;
+        esac
+        log "Profile" "Subscription request failed on the current route. Retrying directly."
+    else
+        log "Profile" "Transition guard is active. Downloading subscription directly."
     fi
-    # A different route can help transport and HTTP failures; local I/O failures cannot.
-    case "$status" in
-        0) return 0 ;;
-        5|6|7|16|18|22|28|35|52|55|56|60|92|95|96|97) ;;
-        *) return "$status" ;;
-    esac
-    log "Profile" "Subscription request failed on the current route. Retrying directly."
     : > "$headers" && : > "$output" || return 1
     if start-stop-daemon -S -p "$pidfile" -c "root:$SUBSCRIPTION_DIRECT_GID" -x /usr/bin/curl -- --noproxy '*' "$@"; then
         return 0
