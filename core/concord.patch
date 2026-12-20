@@ -2955,10 +2955,10 @@ index 6ea2ed2faeed84df8cc21523e8cebf948bf1759a..4190536871149517e7830f65a08546fa
          self.faults.tun()
      }
 diff --git a/crates/engine/src/error.rs b/crates/engine/src/error.rs
-index d6272ab9125b15d84692d91fe9d37ca0c47e45ad..e50b476bdf4bda8511b99ed0d05236b43bb9fa63 100644
+index d6272ab9125b15d84692d91fe9d37ca0c47e45ad..87e960f4fdd03f9314fef98f2b9174985d6d631e 100644
 --- a/crates/engine/src/error.rs
 +++ b/crates/engine/src/error.rs
-@@ -169,6 +169,14 @@ impl Failure {
+@@ -169,6 +169,15 @@ impl Failure {
          }
      }
  
@@ -2967,13 +2967,14 @@ index d6272ab9125b15d84692d91fe9d37ca0c47e45ad..e50b476bdf4bda8511b99ed0d05236b4
 +            message: message.into(),
 +            source: None,
 +            fell_back: true,
++            at: Rejection::default(),
 +        }
 +    }
 +
      pub fn config_kept(source: impl std::error::Error + Send + Sync + 'static) -> Self {
          let message = source.to_string();
          Failure::ConfigRejected {
-@@ -254,6 +262,8 @@ pub(crate) enum RuleLoadError {
+@@ -254,6 +263,8 @@ pub(crate) enum RuleLoadError {
      ),
      #[error("{0}")]
      Write(#[source] std::io::Error),
@@ -3010,10 +3011,10 @@ index 92549799208038fb3ce01c0105a93d80ccfcc780..7454a3a19a78ac9393204c230f379727
          #[cfg(test)]
          let _held = self.held.blocking_lock();
 diff --git a/crates/engine/src/fake_ip_store/tests.rs b/crates/engine/src/fake_ip_store/tests.rs
-index b0d0976f431610883c08278e28487613c7f7e0f0..da87275c3ba506655f270de76ea7efbc5544d3c1 100644
+index b0d0976f431610883c08278e28487613c7f7e0f0..b213781ab4e93ff377ccbb498e558169207a0c4d 100644
 --- a/crates/engine/src/fake_ip_store/tests.rs
 +++ b/crates/engine/src/fake_ip_store/tests.rs
-@@ -302,3 +302,64 @@ async fn a_failed_write_is_retried_on_the_next_change_or_stop() {
+@@ -302,3 +302,66 @@ async fn a_failed_write_is_retried_on_the_next_change_or_stop() {
      assert_eq!(disk.writes(), 4);
      assert!(disk.maps(V4, "198.18.0.1/16", third, "third.test"));
  }
@@ -3030,10 +3031,11 @@ index b0d0976f431610883c08278e28487613c7f7e0f0..da87275c3ba506655f270de76ea7efbc
 +    let tasks = Tasks::current(tracker.clone(), CancellationToken::new());
 +    let platform = Arc::new(concord_platform::NativePlatform::new());
 +    let events: Arc<dyn concord_common::EventSink> = Arc::new(concord_common::NullSink);
-+    let tunnel = concord_tunnel::Tunnel::new(
++    let tunnel = concord_tunnel::Tunnel::with_udp_flows(
 +        concord_tunnel::ConnTable::new(events.clone(), tasks.clone()),
 +        concord_net::LoopbackGuard::new(false),
 +        tasks.clone(),
++        None,
 +    );
 +    let upstreams = tunnel.dns_upstreams();
 +    let deps = concord_dns::ResolverDeps {
@@ -3046,6 +3048,7 @@ index b0d0976f431610883c08278e28487613c7f7e0f0..da87275c3ba506655f270de76ea7efbc
 +        sock_opts: concord_common::SockOpts::default(),
 +        ipv6: false,
 +        store_fake_ip: true,
++        cache_entries: None,
 +        tasks: tasks.clone(),
 +        scripts: Arc::new(concord_common::scripts::ScriptSlot::default()),
 +        mesh: None,
