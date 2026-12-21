@@ -16,7 +16,7 @@ index 5035ad07bde2ece1fe91e158491ae1f68d8c836e..236c7c7cd1cf173943f60b5f54fc5936
  shutdown, up to a bound. Every other crate registers its tasks there through `concord_common::Tasks`. A config's
  nodes, resolver and groups get one whose tasks end when that part is dropped or the engine stops; the tunnel and the
 diff --git a/Cargo.lock b/Cargo.lock
-index e86b4fbcc81b4dbd7ff2df887ce44bd3b58f5cf2..b941df02af984b31a127ffce5cd1978ecb561062 100644
+index 18760bdc253bf434e618917e8267b20570ebbe30..958f7bc155f37fc93910c52db6967c259c9af2dd 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -539,7 +539,7 @@ dependencies = [
@@ -149,10 +149,10 @@ index 7213bbce8c2807481eb83fcbe6201e1810bf98f8..487523002721712041ccd4427978f4e9
  [lints]
  workspace = true
 diff --git a/bins/desktop/src/main.rs b/bins/desktop/src/main.rs
-index e397aa1813dbbd57b1f05eb53b1a51ea789bcb55..7a2a3f4dcf0d043fb56b935629e108cab2d305da 100644
+index 4f9df49afca6bf0fae9cacf94a6929905fba7ae3..ccc3a0a5a52b89debaf20cffde9139b53f64f929 100644
 --- a/bins/desktop/src/main.rs
 +++ b/bins/desktop/src/main.rs
-@@ -49,10 +49,26 @@ fn main() -> ExitCode {
+@@ -49,7 +49,9 @@ fn main() -> ExitCode {
          eprintln!("Arguments error");
          return ExitCode::FAILURE;
      };
@@ -162,6 +162,10 @@ index e397aa1813dbbd57b1f05eb53b1a51ea789bcb55..7a2a3f4dcf0d043fb56b935629e108ca
 +    {
          eprintln!("[ERROR] standalone modes are disabled when running setuid");
          return ExitCode::FAILURE;
+     }
+@@ -57,6 +59,20 @@ fn main() -> ExitCode {
+         println!("{}", concord_engine::VERSION);
+         return ExitCode::SUCCESS;
      }
 +    #[cfg(unix)]
 +    if first == "--check-openwrt-controller" {
@@ -635,10 +639,10 @@ index 3df8754442692886a7c2bf1679d1fcc605e87eb1..38e52849b48dd0dd8e47523504b75e7a
      }
  }
 diff --git a/crates/config/tests/tiers.rs b/crates/config/tests/tiers.rs
-index ee09c90b9ee6295a249f18d8bc2fb855bf27c117..05bec0b10c4a23fa33bab9cebc3d1c9890b1c5f3 100644
+index baa58c254f5721341febfdedcb025cf60c4d4025..3a18e5abaa4fe10a928fd9a06baf4baa52bd9bc7 100644
 --- a/crates/config/tests/tiers.rs
 +++ b/crates/config/tests/tiers.rs
-@@ -455,9 +455,16 @@ fn every_unsupported_key_is_warned() {
+@@ -475,9 +475,16 @@ fn every_unsupported_key_is_warned() {
              }
          }
          let path = path(section, "no-such-key");
@@ -2221,7 +2225,7 @@ index ebcd7a27a84b9a4facfe7a3a1ba19baa34ead831..04092e1dfd4209c9808dd21fffd8fa26
          .map(Opened::Loaded)
          .map_err(|err| Error::Stage(err.to_string()))
 diff --git a/crates/engine/src/engine.rs b/crates/engine/src/engine.rs
-index 15c97d59b8f2d026fb396a9e237c97794050c39f..419c2ca4cf0da7bd98da6fc098531b31849d15d3 100644
+index f45ddb686eece33c684f3e2c27ece90cd27b83ab..dd483607b785c3be1179c1b1df1dba68fe96d6b4 100644
 --- a/crates/engine/src/engine.rs
 +++ b/crates/engine/src/engine.rs
 @@ -204,8 +204,15 @@ pub type OnCommitted = Box<dyn FnOnce(Outcome<'_>) + Send>;
@@ -2452,7 +2456,7 @@ index 269c9ff8c3c42947ed2185099b93c02f20d6be50..399a6be828977734c135fdff71697ede
 +    engine.shutdown().await;
 +}
 diff --git a/crates/engine/src/engine/tun.rs b/crates/engine/src/engine/tun.rs
-index 5771aebb00bd617bda879155f3cbc6341cfd8b8f..77bebfa9b85c331c13b52eb1f3b0ee88fb8ff6ab 100644
+index cbec3f054a9a7f2d7daa164100fde9127c44429d..3954ba88e83cc834c282281562d6b232caf1d46f 100644
 --- a/crates/engine/src/engine/tun.rs
 +++ b/crates/engine/src/engine/tun.rs
 @@ -14,7 +14,6 @@ use tokio::task::JoinError;
@@ -2611,7 +2615,7 @@ index ed46c54e72026afcf1260d33e0e3f70944f8eff1..7c6fd11298e60d9be5a5fa7e02f93f75
      }
  
 diff --git a/crates/engine/src/engine/views.rs b/crates/engine/src/engine/views.rs
-index 4190536871149517e7830f65a08546fa199ec47f..2618b2fca019c9d360ec9d697aec325e636e45f3 100644
+index 65db23670ce39a026ee15b648cf70e1094a90f55..9e5a2c2971c3eb14fa533bd01e3751d92221e21b 100644
 --- a/crates/engine/src/engine/views.rs
 +++ b/crates/engine/src/engine/views.rs
 @@ -12,8 +12,8 @@ use crate::faults::ServiceFault;
@@ -3944,10 +3948,10 @@ index 9536b5c62c8b1f97495f715e2e6d51ed7f326d3d..367fe2f52a0e3b85c18fa36d7e6c71c4
  
      struct Loaded(Arc<AtomicBool>);
 diff --git a/docs/compatibility.md b/docs/compatibility.md
-index 313abbf4cae5c7724ed9279c455b94e5b0ea9c47..42238f701a9fecdd9d91fb3d23f44ed8b22743c7 100644
+index 098bca894b91e83aceb2b82614b9a1784c3c3f49..768672e1e50b5fa0fb470be71729b259a368379a 100644
 --- a/docs/compatibility.md
 +++ b/docs/compatibility.md
-@@ -65,10 +65,10 @@ would change routing or widen exposure are never ignored silently, and keys that
+@@ -70,10 +70,10 @@ would change routing or widen exposure are never ignored silently, and keys that
  (`fingerprint`, `certificate`, `reality-opts`) are never dropped while the node keeps working, except that
  `reality-opts` on a `ws` node with TLS is ignored as in mihomo and noted at `info`.
  

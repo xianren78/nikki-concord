@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'r53, 0.1.0-r53 or v0.1.0-r53 (leave empty when running from a tag)'
+        description: 'r1, 0.1.1-r1 or v0.1.1-r1 (leave empty when running from a tag)'
         type: string
         required: false
       arch:
@@ -42,9 +42,9 @@ jobs:
         run: |
           normalize() {
             local v=${1#v}
-            if [[ "$v" =~ ^r[0-9]+$ ]]; then v="0.1.0-$v"; fi
+            if [[ "$v" =~ ^r[0-9]+$ ]]; then v="0.1.1-$v"; fi
             [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$ ]] || {
-              echo "::error::Expected r53, 0.1.0-r53 or v0.1.0-r53" >&2
+              echo "::error::Expected r1, 0.1.1-r1 or v0.1.1-r1" >&2
               return 1
             }
             echo "$v"
@@ -197,6 +197,9 @@ jobs:
           BUILD
           exe=source/concord-direct
           file "$exe"
+          expected=$(python3 -c 'import tomllib; print(tomllib.load(open("source/Cargo.toml","rb"))["workspace"]["package"]["version"])')
+          [[ "$("$exe" --version)" == "$expected" ]] || { echo "::error::Unexpected core version"; exit 1; }
+          echo "CORE_VERSION=$expected" >> "$GITHUB_ENV"
           readelf -l "$exe" > program-headers.txt
           if grep -q INTERP program-headers.txt; then echo "Expected static musl"; exit 1; fi
           mkdir -p build dist

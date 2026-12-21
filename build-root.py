@@ -2064,7 +2064,7 @@ if args.tsnet is not None:
             finally:
                 pending_asset.unlink(missing_ok=True)
     put(f"{core_dir}/tsnet-manifest", f"v{args.release_version} {args.cpu} {digest} {len(library)}\n")
-put("usr/libexec/nikkic/core-version", "0.1.0\n")
+put("usr/libexec/nikkic/core-version", os.environ.get("CORE_VERSION", "0.1.1") + "\n")
 zig = shutil.which("zig")
 if zig is None:
     raise SystemExit("Install Zig to build the bounded log writer.")

@@ -13,7 +13,7 @@ index 1513695633317f82beffb2746c790f92394b5626..62c46371995cb70a3ca0ab7a12275de9
  The `mitm-*` cases are tiers of Concord's MITM, all DIRECT, for Concord cores only (mihomo has no MITM): `mitm-off`
  (no section), `mitm-pass` (on, the origin not listed), `mitm` (the origin decrypted, no rule acting on requests),
 diff --git a/Cargo.lock b/Cargo.lock
-index 63e453a000af8ec6b413ca74b9a048819958732a..e86b4fbcc81b4dbd7ff2df887ce44bd3b58f5cf2 100644
+index 979c0153cb4c456a15fa728ffa4135274c140c3c..18760bdc253bf434e618917e8267b20570ebbe30 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -5160,8 +5160,6 @@ dependencies = [
@@ -26,7 +26,7 @@ index 63e453a000af8ec6b413ca74b9a048819958732a..e86b4fbcc81b4dbd7ff2df887ce44bd3
   "argon2",
   "bcrypt-pbkdf",
 diff --git a/Cargo.toml b/Cargo.toml
-index d81f8dcdfe60693cd793090c6c4a3dd71b34b20d..27266ff4ad8953d7e42f55c04b7a25c337db1abc 100644
+index 2cd7b84788aa058399cd205673193d8ed926b2ce..ed5f989da17fea58d4578d724bb0aa2dbfbd145d 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -40,7 +40,7 @@ members = [
@@ -37,7 +37,7 @@ index d81f8dcdfe60693cd793090c6c4a3dd71b34b20d..27266ff4ad8953d7e42f55c04b7a25c3
 +exclude = ["vendor/boring", "vendor/cpufeatures", "vendor/gotatun", "vendor/h3", "vendor/h3-quinn", "vendor/h2", "vendor/mio", "vendor/quinn", "vendor/quinn-proto", "vendor/rustls", "vendor/shadowsocks", "vendor/ssh-key", "vendor/tokio", "vendor/tun-rs"]
  
  [workspace.package]
- version = "0.1.0"
+ version = "0.1.1"
 @@ -348,6 +348,7 @@ tun-rs = { path = "vendor/tun-rs" }
  quinn = { path = "vendor/quinn" }
  quinn-proto = { path = "vendor/quinn-proto" }
@@ -712,6 +712,19 @@ index 9f6da5ca4508342ecb4de9dea8f6ca1fd4af9a18..8cc543b862921c4731af1631af7ac0fb
 +    retried.unwrap();
 +    rig.finish().await;
 +}
+diff --git a/crates/api/tests/compose.rs b/crates/api/tests/compose.rs
+index 9d3d01a269a06cf608e53ce926df95f31a04d5cd..9387337d12ba529d421556c81cf3a729c3e8f5aa 100644
+--- a/crates/api/tests/compose.rs
++++ b/crates/api/tests/compose.rs
+@@ -324,7 +324,7 @@ async fn with_host_effects_off_nothing_opens_on_the_device() {
+     };
+     let tun = ConfigPatchParams {
+         tun: Some(TunPatch {
+-            enable: true,
++            enable: Some(true),
+             device: None,
+             auto_route: None,
+         }),
 diff --git a/crates/common/src/layered.rs b/crates/common/src/layered.rs
 index 7a164909cf509ea97f69bb2bf521d20bf64d36e6..40c0b1f4d40e91a8fb737b05bf89919326514dcf 100644
 --- a/crates/common/src/layered.rs
@@ -928,7 +941,7 @@ index 6d7061053abcd81294a1ee07b583c8a7d7bec66d..37d950e7c3fee1c33ed04418405632ea
      pub local: SocketAddr,
  }
 diff --git a/crates/config/src/dns.rs b/crates/config/src/dns.rs
-index d22db196711221e7ab7cfc7c00840c6dacde9e07..51cbbd50682d29494cd6fc5984be94739fb8a283 100644
+index 1bbe6fe5aaef488f14e206f65497f7475ef1823f..bb22361efc63cd92f5d49961e4ccf193d4f9f675 100644
 --- a/crates/config/src/dns.rs
 +++ b/crates/config/src/dns.rs
 @@ -510,6 +510,7 @@ pub struct DnsConfig {
@@ -959,13 +972,12 @@ index d22db196711221e7ab7cfc7c00840c6dacde9e07..51cbbd50682d29494cd6fc5984be9473
          if self.fake_ip_range.is_none() && v6.is_none() {
              return Err(ConfigError::new(
                  "disallow `fake-ip-range` and `fake-ip-range6` both empty with fake-ip mode",
-@@ -656,9 +655,22 @@ impl DnsConfig {
+@@ -656,8 +655,21 @@ impl DnsConfig {
          Ok(DnsConfig::read(map, ipv6)?.0)
      }
  
 -    /// With `ipv6` off mihomo drops `fake-ip-range6` before reading it (`parseIPV6`). A number
--    /// out of range takes its default, returned as a note. `append-system`, a key a host sets
--    /// for its user, puts `system://` last in `nameserver`, as the modules left it.
+-    /// out of range takes its default, returned as a note.
 +    fn read_ipv6_fake_range(&mut self, text: &str, ipv6: bool) -> Result<()> {
 +        self.fake_ip_range6 = match fake_ip_range(text, "fake-ip-range6", false) {
 +            Ok(range) if ipv6 || self.ipv6 => range,
@@ -981,11 +993,10 @@ index d22db196711221e7ab7cfc7c00840c6dacde9e07..51cbbd50682d29494cd6fc5984be9473
 +
 +    /// With global IPv6 disabled, defer malformed range errors until the host enables IPv6.
 +    /// Keep the parsed range when DNS IPv6 is enabled so activation can reuse it.
-+    /// `append-system` puts `system://` last in `nameserver`.
      pub fn read(map: &Map, ipv6: bool) -> Result<(DnsConfig, Vec<Ignored>)> {
          DnsFields::decode(map, true)
              .map_err(|err| err.within("dns"))?
-@@ -729,6 +741,17 @@ mod tests {
+@@ -719,6 +731,17 @@ mod tests {
          assert!(DnsConfig::from_map(&map, true).is_err());
      }
  
@@ -1032,7 +1043,7 @@ index b9f7f91630cd80ed9b87fbf16bf8559c59a5e167..34a594b0e47755046cd3b63a296237dd
          general.interface_name = f.string("interface-name")?;
          general.routing_mark = f.mark("routing-mark")?;
 diff --git a/crates/config/src/keys.rs b/crates/config/src/keys.rs
-index 0071351f6ad5440e80eb45773c65e8e25ea2f461..ef60656403edb9021782b31bbf5a7d4c28ea138f 100644
+index 50a21cadb51f77094d9f80c1ac223295cfac6d1d..dadea0e205191bc82242e8467d7b4d359fab319b 100644
 --- a/crates/config/src/keys.rs
 +++ b/crates/config/src/keys.rs
 @@ -40,9 +40,8 @@ const fn tiers(
@@ -1122,7 +1133,7 @@ index c03a8088d941ed0f839dd91a64836d1b20c4e3b3..42a15086362602184d812a6862de4031
      fn the_removed_global_fingerprint_points_at_the_nodes() {
          let raw = parse_raw_str("global-client-fingerprint: chrome\n").unwrap();
 diff --git a/crates/config/tests/tiers.rs b/crates/config/tests/tiers.rs
-index 31260d8064a6e0c4288ae8e3621ad35ffbc18d8a..ee09c90b9ee6295a249f18d8bc2fb855bf27c117 100644
+index 0f05a3307496e56c6ed73672bdc71065ef443b04..baa58c254f5721341febfdedcb025cf60c4d4025 100644
 --- a/crates/config/tests/tiers.rs
 +++ b/crates/config/tests/tiers.rs
 @@ -41,6 +41,10 @@ const SAMPLES: &[(&str, &str)] = &[
@@ -2271,7 +2282,7 @@ index 6b7ac9a030ca8b7f78a67bb704378a7935bab12c..1dbb1849a8ec99380a4bd0482f37d746
              config.load_full(),
              &tasks,
 diff --git a/crates/engine/src/engine.rs b/crates/engine/src/engine.rs
-index 544a8840202b227328d178f9232b3c1b98eea57e..15c97d59b8f2d026fb396a9e237c97794050c39f 100644
+index b4510e47609e46e9c49473249c64eabda7e49973..f45ddb686eece33c684f3e2c27ece90cd27b83ab 100644
 --- a/crates/engine/src/engine.rs
 +++ b/crates/engine/src/engine.rs
 @@ -60,6 +60,7 @@ mod resource_ops;
@@ -2894,7 +2905,7 @@ index 71170728a0062cff9467786ef319b7416d9aa602..ed46c54e72026afcf1260d33e0e3f709
              self.reconcile_tun(applied).await;
          }
 diff --git a/crates/engine/src/engine/views.rs b/crates/engine/src/engine/views.rs
-index 6ea2ed2faeed84df8cc21523e8cebf948bf1759a..4190536871149517e7830f65a08546fa199ec47f 100644
+index 31fd40d6c4fd97aa25e23787fb15ea520309f150..65db23670ce39a026ee15b648cf70e1094a90f55 100644
 --- a/crates/engine/src/engine/views.rs
 +++ b/crates/engine/src/engine/views.rs
 @@ -12,7 +12,8 @@ use crate::faults::ServiceFault;
@@ -3240,10 +3251,10 @@ index 012a2ffc7030654053340afba9ae42a180feee0a..beb78dbdae7e847abd457250fc500a97
          let digest = body.sha256();
          let compiled =
 diff --git a/crates/engine/src/tun.rs b/crates/engine/src/tun.rs
-index fad28f35dd3177693935638a0609d1ac451a0730..fe8524063a7e03655044d18ae561d1b1418eeb51 100644
+index c3aa7cf74d474d9fe9eae397be2fbecf0ef1a9ce..a1d1e14aead8774c2bbdc5ff13396b5d2d7852ac 100644
 --- a/crates/engine/src/tun.rs
 +++ b/crates/engine/src/tun.rs
-@@ -355,7 +355,7 @@ impl Engine {
+@@ -357,7 +357,7 @@ impl Engine {
          });
          let request = GeneralPatch {
              tun: Some(TunPatch {
@@ -3252,7 +3263,7 @@ index fad28f35dd3177693935638a0609d1ac451a0730..fe8524063a7e03655044d18ae561d1b1
                  device,
                  auto_route: None,
              }),
-@@ -368,13 +368,12 @@ impl Engine {
+@@ -370,13 +370,12 @@ impl Engine {
              _ => Ok(()),
          }
      }
@@ -3607,7 +3618,7 @@ index 71e4eca5de0ff4dd702822a034554faba00c0859..caf4bd377250744f44d106810b7b27d3
 +    rig.engine.shutdown().await;
 +}
 diff --git a/crates/engine/tests/server_interop.rs b/crates/engine/tests/server_interop.rs
-index 92725852239292f1e6674fe0758dc56038ca3051..fc2cec8355ce3583db8945bc3885208c65c0ca4b 100644
+index e8e6e328da56a138787df43e445401e84bba763f..95718da8e69adadff2744f860b48a44fcbe1a467 100644
 --- a/crates/engine/tests/server_interop.rs
 +++ b/crates/engine/tests/server_interop.rs
 @@ -24,7 +24,7 @@ use concord_test_support::tap::{Recorded, Seen, carries, tap};
@@ -3619,76 +3630,7 @@ index 92725852239292f1e6674fe0758dc56038ca3051..fc2cec8355ce3583db8945bc3885208c
  use tokio::time::timeout;
  
  const PATIENCE: Duration = Duration::from_secs(10);
-@@ -983,7 +983,7 @@ fn start_mihomo(
-     cases: &[Case],
-     ports: &[(u16, u16)],
-     ech_config: &str,
--) -> Mihomo {
-+) -> (Mihomo, u16) {
-     let mut config = format!(
-         "log-level: {}\nipv6: false\nproxies:\n",
-         std::env::var("CONCORD_MIHOMO_LOG").unwrap_or_else(|_| "info".to_owned())
-@@ -1004,6 +1004,11 @@ fn start_mihomo(
-             case.name, case.name
-         );
-     }
-+    let ready_port = port_to_bind_later();
-+    let _ = writeln!(
-+        config,
-+        "  - {{name: readiness, type: socks, listen: 127.0.0.1, port: {ready_port}, proxy: DIRECT}}"
-+    );
-     config.push_str("rules:\n  - MATCH,DIRECT\n");
-     std::fs::write(dir.join("config.yaml"), config).unwrap();
-     let log = dir.join("mihomo.log");
-@@ -1018,10 +1023,10 @@ fn start_mihomo(
-         .stderr(Stdio::from(out))
-         .spawn()
-         .unwrap();
--    Mihomo { child, log }
-+    (Mihomo { child, log }, ready_port)
- }
- 
--/// Every port, since mihomo opens its listeners in map order, which Go randomises.
-+/// Check every listener because Mihomo opens them in map order.
- async fn wait_listening(mihomo: &mut Mihomo, ports: impl Iterator<Item = u16>) {
-     for port in ports {
-         let mut listening = false;
-@@ -1046,6 +1051,34 @@ async fn wait_listening(mihomo: &mut Mihomo, ports: impl Iterator<Item = u16>) {
-     }
- }
- 
-+/// A separate DIRECT echo checks that Mihomo can forward before protocol probes.
-+async fn wait_ready(mihomo: &mut Mihomo, ports: impl Iterator<Item = u16>, ready_port: u16) {
-+    wait_listening(mihomo, ports).await;
-+    let target = tcp_echo().await;
-+    let forwarding = timeout(Duration::from_secs(30), async {
-+        loop {
-+            if let Ok(Some(status)) = mihomo.child.try_wait() {
-+                panic!(
-+                    "mihomo exited before forwarding ({status}):\n{}",
-+                    mihomo.log()
-+                );
-+            }
-+            if let Ok(Ok(_)) =
-+                timeout(Duration::from_secs(1), socks_tcp(ready_port, target, 1)).await
-+            {
-+                return;
-+            }
-+            tokio::time::sleep(Duration::from_millis(100)).await;
-+        }
-+    })
-+    .await;
-+    assert!(
-+        forwarding.is_ok(),
-+        "mihomo never forwarded the DIRECT readiness probe:\n{}",
-+        mihomo.log()
-+    );
-+}
-+
- /// What the engine logs at warning level and above: a listener that cannot be built or
- /// bound is logged only, as mihomo logs it, and the cases would then fail with no reason.
- #[derive(Clone, Default)]
-@@ -1318,7 +1351,9 @@ async fn associate(port: u16) -> std::io::Result<Association> {
+@@ -1330,7 +1330,9 @@ async fn associate(port: u16) -> std::io::Result<Association> {
          Ipv4Addr::LOCALHOST,
          u16::from_be_bytes([reply[8], reply[9]]),
      ));
@@ -3699,7 +3641,7 @@ index 92725852239292f1e6674fe0758dc56038ca3051..fc2cec8355ce3583db8945bc3885208c
      Ok(Association {
          _control: control,
          socket,
-@@ -1359,6 +1394,81 @@ async fn socks_udp(port: u16, target: SocketAddr) -> std::io::Result<()> {
+@@ -1371,6 +1373,81 @@ async fn socks_udp(port: u16, target: SocketAddr) -> std::io::Result<()> {
      Err(std::io::Error::other("no UDP echo"))
  }
  
@@ -3781,7 +3723,7 @@ index 92725852239292f1e6674fe0758dc56038ca3051..fc2cec8355ce3583db8945bc3885208c
  /// Two associations at once, which mihomo carries over one connection to the server when
  /// the transport multiplexes, each to `targets` in turn: every reply must come back to the
  /// association that sent its datagram.
-@@ -1376,21 +1486,20 @@ async fn socks_udp_pair(port: u16, targets: [SocketAddr; 2]) -> std::io::Result<
+@@ -1388,21 +1465,20 @@ async fn socks_udp_pair(port: u16, targets: [SocketAddr; 2]) -> std::io::Result<
                  .await?;
          }
          for (index, association) in pair.iter().enumerate() {
@@ -3812,7 +3754,7 @@ index 92725852239292f1e6674fe0758dc56038ca3051..fc2cec8355ce3583db8945bc3885208c
                  answered[index] = true;
              }
          }
-@@ -1423,6 +1532,79 @@ where
+@@ -1435,6 +1511,79 @@ where
      attempt(run()).await.err()
  }
  
@@ -3892,45 +3834,6 @@ index 92725852239292f1e6674fe0758dc56038ca3051..fc2cec8355ce3583db8945bc3885208c
  #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
  #[ignore = "needs CONCORD_MIHOMO"]
  async fn mihomo_clients_reach_every_concord_server() {
-@@ -1477,8 +1659,14 @@ async fn mihomo_clients_reach_every_concord_server() {
-             dials.push((*server, *client));
-         }
-     }
--    let mut mihomo = start_mihomo(&binary, client_dir.path(), &cases, &dials, &ech_config);
--    wait_listening(&mut mihomo, ports.iter().map(|(_, client)| *client)).await;
-+    let (mut mihomo, ready_port) =
-+        start_mihomo(&binary, client_dir.path(), &cases, &dials, &ech_config);
-+    wait_ready(
-+        &mut mihomo,
-+        ports.iter().map(|(_, client)| *client),
-+        ready_port,
-+    )
-+    .await;
-     let (inner, trusted, echoed) = tls13_echo().await;
- 
-     let tcp = tcp_echo().await;
-@@ -2653,8 +2841,8 @@ async fn vless_decryption_negative_and_restart_recovery() {
-     ];
-     let ports = vec![(server_port, good_port), (server_port, bad_port)];
-     let client_dir = tempfile::tempdir().unwrap();
--    let mut mihomo = start_mihomo(&binary, client_dir.path(), &cases, &ports, "");
--    wait_listening(&mut mihomo, [good_port, bad_port].into_iter()).await;
-+    let (mut mihomo, ready_port) = start_mihomo(&binary, client_dir.path(), &cases, &ports, "");
-+    wait_ready(&mut mihomo, [good_port, bad_port].into_iter(), ready_port).await;
- 
-     // 1) Negative control: wrong key must fail.
-     let bad = timeout(PATIENCE, socks_tcp(bad_port, tcp, 1024)).await;
-@@ -3159,8 +3347,8 @@ async fn mihomo_generated_ech_keypair_and_negative_control() {
-         [handshake, handshake, handshake],
-     )
-     .await;
--    let mut mihomo = start_mihomo(&binary, client_dir.path(), &cases, &ports, "");
--    wait_listening(&mut mihomo, ports.iter().map(|(_, c)| *c)).await;
-+    let (mut mihomo, ready_port) = start_mihomo(&binary, client_dir.path(), &cases, &ports, "");
-+    wait_ready(&mut mihomo, ports.iter().map(|(_, c)| *c), ready_port).await;
-     let tcp = tcp_echo().await;
- 
-     timeout(PATIENCE, socks_tcp(ports[0].1, tcp, 16 * 1024))
 diff --git a/crates/engine/tests/state_changes.rs b/crates/engine/tests/state_changes.rs
 index 70543bce0879ec3a7c93eb7860c805e1d454cae0..3f510b945bec15a08358c5488d58a2041de42117 100644
 --- a/crates/engine/tests/state_changes.rs
@@ -4961,10 +4864,10 @@ index b6b46a8c41cf04a013ac62fd147c8303c6ddfdde..f8d9b634c2e5f52cc0bb0abf0011e42c
  fn single_remote_task_wakes_only_one_worker() {
      let rt = Builder::new_multi_thread()
 diff --git a/crates/proto/src/types/config.rs b/crates/proto/src/types/config.rs
-index cee12e77a1286ae35269f6a5c63fc57097ebf297..7214b52b7e35369f453bb4443de8b8ad789b0b08 100644
+index 69cd7b83c5c4443eb25d4fa9627cd3554041309a..46ad8ba6083ff1ce45e65df6d20c726b4c7c980c 100644
 --- a/crates/proto/src/types/config.rs
 +++ b/crates/proto/src/types/config.rs
-@@ -254,7 +254,8 @@ dto! {
+@@ -255,7 +255,8 @@ dto! {
      }
  
      pub struct TunPatch {
@@ -8882,10 +8785,10 @@ index 577aabd5587b64cd6399a077470c52d76bb103eb..0f8eeb31ba61f5a9b6e2d25f801104b4
          conn: 0,
          dst: Address::Socket("9.9.9.9:53".parse().unwrap()),
 diff --git a/schema/api.json b/schema/api.json
-index e2e6ce1294e5ac99c80da05f619e4de9bb161ea6..613cd80c1f20be6967fe050065c974289e7fca45 100644
+index 9b6f952ef5794e509d3713c0cdc3abcc21475f43..298f1deb6425182b7d2586252f3d3df9b01c2d82 100644
 --- a/schema/api.json
 +++ b/schema/api.json
-@@ -2759,7 +2759,10 @@
+@@ -2760,7 +2760,10 @@
        "type": "object",
        "properties": {
          "enable": {
@@ -8897,7 +8800,7 @@ index e2e6ce1294e5ac99c80da05f619e4de9bb161ea6..613cd80c1f20be6967fe050065c97428
          },
          "device": {
            "type": [
-@@ -2773,10 +2776,7 @@
+@@ -2774,10 +2777,7 @@
              "null"
            ]
          }
@@ -8910,7 +8813,7 @@ index e2e6ce1294e5ac99c80da05f619e4de9bb161ea6..613cd80c1f20be6967fe050065c97428
      "FindProcessMode": {
        "type": "string",
 diff --git a/schema/config-schema.json b/schema/config-schema.json
-index fb96fabb62e880ba74e1e3cde3ebcc0a0ba7043e..a9a56ac2b0b9fdd4bd53f95d0ccef1bd7eeee3e5 100644
+index 0e3011edeb112f33b1c8638165f965cafa71ac6d..543823d281c849b188785379457de099e03272d4 100644
 --- a/schema/config-schema.json
 +++ b/schema/config-schema.json
 @@ -13,6 +13,7 @@
@@ -9054,7 +8957,7 @@ index 741e9f6838ae7e0c80c64fb59d5b98552b351e94..d0da2f3742a24c86ebdbab5da574abb8
      }
  }
 diff --git a/vendor/PATCHES.md b/vendor/PATCHES.md
-index 109c7b25803de2b9bde6a6abb5edfdc3f74b4d7b..8cc63c8b5c16041e56e4aba51fd566c209d99716 100644
+index 35d989f50826de7c86a78cda2ea895a018c8ed6c..69a73da92bcb05c4e523f2f9d33bfdbd7bcb22ab 100644
 --- a/vendor/PATCHES.md
 +++ b/vendor/PATCHES.md
 @@ -961,9 +961,9 @@ The package archive checksum is `b52fd3255258d26fac7264ab5a76b53c13367136dc011d3
