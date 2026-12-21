@@ -3618,7 +3618,7 @@ index 71e4eca5de0ff4dd702822a034554faba00c0859..caf4bd377250744f44d106810b7b27d3
 +    rig.engine.shutdown().await;
 +}
 diff --git a/crates/engine/tests/server_interop.rs b/crates/engine/tests/server_interop.rs
-index e8e6e328da56a138787df43e445401e84bba763f..95718da8e69adadff2744f860b48a44fcbe1a467 100644
+index e8e6e328da56a138787df43e445401e84bba763f..7469bdd84d9fceeb09190e781bd84b3834d90cdc 100644
 --- a/crates/engine/tests/server_interop.rs
 +++ b/crates/engine/tests/server_interop.rs
 @@ -24,7 +24,7 @@ use concord_test_support::tap::{Recorded, Seen, carries, tap};
@@ -3630,7 +3630,42 @@ index e8e6e328da56a138787df43e445401e84bba763f..95718da8e69adadff2744f860b48a44f
  use tokio::time::timeout;
  
  const PATIENCE: Duration = Duration::from_secs(10);
-@@ -1330,7 +1330,9 @@ async fn associate(port: u16) -> std::io::Result<Association> {
+@@ -1050,6 +1050,34 @@ async fn wait_listening(mihomo: &mut Mihomo, ports: impl Iterator<Item = u16>) {
+     }
+ }
+ 
++/// A separate DIRECT echo checks that Mihomo can forward before protocol probes.
++async fn wait_ready(mihomo: &mut Mihomo, ports: impl Iterator<Item = u16>, ready_port: u16) {
++    wait_listening(mihomo, ports.chain(std::iter::once(ready_port))).await;
++    let target = tcp_echo().await;
++    let forwarding = timeout(Duration::from_secs(30), async {
++        loop {
++            if let Ok(Some(status)) = mihomo.child.try_wait() {
++                panic!(
++                    "mihomo exited before forwarding ({status}):\n{}",
++                    mihomo.log()
++                );
++            }
++            if let Ok(Ok(_)) =
++                timeout(Duration::from_secs(1), socks_tcp(ready_port, target, 1)).await
++            {
++                return;
++            }
++            tokio::time::sleep(Duration::from_millis(100)).await;
++        }
++    })
++    .await;
++    assert!(
++        forwarding.is_ok(),
++        "mihomo never forwarded the DIRECT readiness probe:\n{}",
++        mihomo.log()
++    );
++}
++
+ /// What the engine logs at warning level and above: a listener that cannot be built or
+ /// bound is logged only, as mihomo logs it, and the cases would then fail with no reason.
+ #[derive(Clone, Default)]
+@@ -1330,7 +1358,9 @@ async fn associate(port: u16) -> std::io::Result<Association> {
          Ipv4Addr::LOCALHOST,
          u16::from_be_bytes([reply[8], reply[9]]),
      ));
@@ -3641,7 +3676,7 @@ index e8e6e328da56a138787df43e445401e84bba763f..95718da8e69adadff2744f860b48a44f
      Ok(Association {
          _control: control,
          socket,
-@@ -1371,6 +1373,81 @@ async fn socks_udp(port: u16, target: SocketAddr) -> std::io::Result<()> {
+@@ -1371,6 +1401,81 @@ async fn socks_udp(port: u16, target: SocketAddr) -> std::io::Result<()> {
      Err(std::io::Error::other("no UDP echo"))
  }
  
@@ -3723,7 +3758,7 @@ index e8e6e328da56a138787df43e445401e84bba763f..95718da8e69adadff2744f860b48a44f
  /// Two associations at once, which mihomo carries over one connection to the server when
  /// the transport multiplexes, each to `targets` in turn: every reply must come back to the
  /// association that sent its datagram.
-@@ -1388,21 +1465,20 @@ async fn socks_udp_pair(port: u16, targets: [SocketAddr; 2]) -> std::io::Result<
+@@ -1388,21 +1493,20 @@ async fn socks_udp_pair(port: u16, targets: [SocketAddr; 2]) -> std::io::Result<
                  .await?;
          }
          for (index, association) in pair.iter().enumerate() {
@@ -3754,7 +3789,7 @@ index e8e6e328da56a138787df43e445401e84bba763f..95718da8e69adadff2744f860b48a44f
                  answered[index] = true;
              }
          }
-@@ -1435,6 +1511,79 @@ where
+@@ -1435,6 +1539,87 @@ where
      attempt(run()).await.err()
  }
  
@@ -3791,7 +3826,15 @@ index e8e6e328da56a138787df43e445401e84bba763f..95718da8e69adadff2744f860b48a44f
 +    .await;
 +    let relay = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
 +    let dials = [ports[0], (relay.local_addr().unwrap().port(), ports[1].1)];
-+    let (mut mihomo, ready_port) = start_mihomo(&binary, client_dir.path(), &cases, &dials, "");
++    let ready_port = port_to_bind_later();
++    let mut mihomo = start_mihomo(
++        &binary,
++        client_dir.path(),
++        &cases,
++        &dials,
++        "",
++        Some(ready_port),
++    );
 +    wait_ready(
 +        &mut mihomo,
 +        ports.iter().map(|(_, client)| *client),
@@ -3834,6 +3877,54 @@ index e8e6e328da56a138787df43e445401e84bba763f..95718da8e69adadff2744f860b48a44f
  #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
  #[ignore = "needs CONCORD_MIHOMO"]
  async fn mihomo_clients_reach_every_concord_server() {
+@@ -1489,15 +1674,21 @@ async fn mihomo_clients_reach_every_concord_server() {
+             dials.push((*server, *client));
+         }
+     }
++    let ready_port = port_to_bind_later();
+     let mut mihomo = start_mihomo(
+         &binary,
+         client_dir.path(),
+         &cases,
+         &dials,
+         &ech_config,
+-        None,
++        Some(ready_port),
+     );
+-    wait_listening(&mut mihomo, ports.iter().map(|(_, client)| *client)).await;
++    wait_ready(
++        &mut mihomo,
++        ports.iter().map(|(_, client)| *client),
++        ready_port,
++    )
++    .await;
+     let (inner, trusted, echoed) = tls13_echo().await;
+ 
+     let tcp = tcp_echo().await;
+@@ -3224,8 +3415,21 @@ async fn mihomo_generated_ech_keypair_and_negative_control() {
+         [handshake, handshake, handshake],
+     )
+     .await;
+-    let mut mihomo = start_mihomo(&binary, client_dir.path(), &cases, &ports, "", None);
+-    wait_listening(&mut mihomo, ports.iter().map(|(_, c)| *c)).await;
++    let ready_port = port_to_bind_later();
++    let mut mihomo = start_mihomo(
++        &binary,
++        client_dir.path(),
++        &cases,
++        &ports,
++        "",
++        Some(ready_port),
++    );
++    wait_ready(
++        &mut mihomo,
++        ports.iter().map(|(_, client)| *client),
++        ready_port,
++    )
++    .await;
+     let tcp = tcp_echo().await;
+ 
+     timeout(PATIENCE, socks_tcp(ports[0].1, tcp, 16 * 1024))
 diff --git a/crates/engine/tests/state_changes.rs b/crates/engine/tests/state_changes.rs
 index 70543bce0879ec3a7c93eb7860c805e1d454cae0..3f510b945bec15a08358c5488d58a2041de42117 100644
 --- a/crates/engine/tests/state_changes.rs
