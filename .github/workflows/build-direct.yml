@@ -204,6 +204,7 @@ jobs:
           if grep -q INTERP program-headers.txt; then echo "Expected static musl"; exit 1; fi
           mkdir -p build dist
           gzip -n -9 -c "$exe" > build/concord.gz
+          python3 check-native.py "$exe"
 
       - uses: actions/checkout@v4
         with:

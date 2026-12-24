@@ -3,10 +3,6 @@ set -eu
 umask 077
 core_dir=${NIKKIC_CORE_DIR:-/usr/libexec/nikkic}
 runtime=${NIKKIC_RUNTIME:-/var/run/nikkic}
-if [ "${1:-}" = -v ]; then
-    printf 'Concord %s\n' "$(cat "$core_dir/core-version")"
-    exit
-fi
 revision=$(cat "$core_dir/core-revision")
 matches_revision() {
     printf '%s  %s\n' "$revision" "$1" | sha256sum -c - >/dev/null 2>&1
@@ -34,6 +30,19 @@ else
     flock -u 9
     exec 9>&-
 fi
+
+case "${1:-}" in
+    -v|--version)
+        version=$("$core_bin" --version) || exit 1
+        [ -n "$version" ] || exit 1
+        if [ "$1" = -v ]; then
+            printf 'Concord %s\n' "$version"
+        else
+            printf '%s\n' "$version"
+        fi
+        exit 0
+        ;;
+esac
 
 [ "${1:-}" = -d ] && [ "$#" -ge 2 ] || exit 2
 run=$2
@@ -125,9 +134,30 @@ if [ "${1:-}" = -t ]; then
 fi
 [ "$#" = 0 ] || exit 2
 set -- run -d "$core_home" -c "$core_profile"
-if [ -r "$controller_profile" ] &&
-    [ "$(jsonfilter -i "$controller_profile" -e '@.StoreSelected')" = true ]; then
-    set -- "$@" --selections-file "$run/selections.json"
+# Concord's selected.bin is a JSON map. Import only at real startup,
+# never during --prepare, -t, or when an existing native map is empty.
+import_selection() (
+    old="$run/selections.json"
+    new="$core_home/selected.bin"
+    [ -f "$old" ] && [ ! -L "$old" ] || exit 0
+    [ ! -e "$new" ] && [ ! -L "$new" ] || exit 0
+    [ -r "$controller_profile" ] || exit 0
+    [ "$(jsonfilter -i "$controller_profile" -e '@.StoreSelected')" = true ] || exit 0
+    tmp=$(mktemp "$core_home/.selection.XXXXXX") || exit 1
+    trap 'rm -f "$tmp"' EXIT
+    cat "$old" > "$tmp" || exit 1
+    NIKKIC_IMPORT="$tmp" ucode -e '
+        import { readfile } from "fs";
+        const picks = json(readfile(getenv("NIKKIC_IMPORT")));
+        if (type(picks) != "object") exit(1);
+        for (let group, node in picks)
+            if (type(node) != "string") exit(1);
+    ' || exit 1
+    # Publish without clobbering a concurrent startup. Keep the old map for rollback.
+    ln "$tmp" "$new" || [ -f "$new" ]
+)
+if ! import_selection; then
+    echo "Could not import selections.json. Original retained, starting with native storage." >&2
 fi
 if [ "$core_bin" != "$runtime/concord" ]; then
     rm -f "$runtime/concord"

@@ -1,0 +1,102 @@
+"""Exercise the built OpenWrt binary with only loopback endpoints and a temporary home."""
+import http.client
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def api(method, path, data=None, auth=True, expected=200):
+    client = http.client.HTTPConnection("127.0.0.1", port, timeout=4)
+    headers = {"Content-Type": "application/json"}
+    if auth:
+        headers["Authorization"] = "Bearer " + secret
+    try:
+        client.request(method, path, None if data is None else json.dumps(data), headers)
+        response = client.getresponse()
+        body = response.read()
+        if response.status != expected:
+            raise RuntimeError((method, path, response.status, body[:300]))
+        return body
+    finally:
+        client.close()
+
+
+def local(path, payload=None):
+    args = ["curl", "--noproxy", "*", "-fsS", "--max-time", "20", "--unix-socket", str(sock)]
+    if payload is not None:
+        args += ["-X", "PUT", "-H", "Content-Type: application/json", "-d", json.dumps(payload)]
+    return subprocess.check_output(args + ["http://localhost" + path])
+
+
+def check(second):
+    proc = subprocess.Popen([exe, "run", "-d", home, "-c", config], env=env)
+    try:
+        for _ in range(150):
+            if proc.poll() is not None:
+                raise RuntimeError("Concord exited before API startup")
+            if sock.exists():
+                try:
+                    api("GET", "/proxies/G")
+                    break
+                except OSError:
+                    pass
+            time.sleep(.1)
+        else:
+            raise RuntimeError("controller did not start")
+        api("GET", "/proxies/G", auth=False, expected=401)
+        assert api("GET", "/ui/", auth=False) == b"native-panel"
+        assert "serviceFault" in json.loads(local("/health"))
+        if not second:
+            api("PUT", "/proxies/G", {"name": "REJECT"}, expected=204)
+            assert json.loads((home / "selected.bin").read_text())["G"] == "REJECT"
+            local("/configs", {"payload": config.read_text()})
+        assert json.loads(api("GET", "/proxies/G"))["now"] == "REJECT"
+        assert not (root / "selections.json").exists()
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+        try:
+            proc.wait(timeout=12)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            raise
+
+
+exe = str(Path(sys.argv[1]).resolve())
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp).resolve()
+    home, ui = root / "core", root / "panel"
+    home.mkdir()
+    ui.mkdir()
+    (ui / "index.html").write_bytes(b"native-panel")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    addr = f"127.0.0.1:{port}"
+    secret = secrets.token_hex(16)
+    config = root / ".profile/core/config.yaml"
+    config.parent.mkdir(parents=True)
+    config.write_text(f"""external-controller: "{addr}"
+secret: "{secret}"
+profile: {{store-selected: true}}
+proxy-groups:
+  - {{name: G, type: select, proxies: [DIRECT, REJECT]}}
+rules: [ "MATCH,G" ]
+""")
+    settings = root / "controller.json"
+    settings.write_text(json.dumps(dict(Listen=addr, TLSListen="", Secret=secret, Certificate="",
+        Key="", DashboardURL="", DashboardName="", DashboardRoot=str(ui), Home=str(root),
+        StoreSelected=True)))
+    sock = root / "status.sock"
+    env = dict(os.environ, NIKKIC_CONTROLLER_CONFIG=str(settings), NIKKIC_STATUS_SOCKET=str(sock))
+    subprocess.run([exe, "--check-openwrt-controller", settings], check=True)
+    check(False)
+    check(True)
+    print("PASS native HTTP, authentication, UI, status socket, reload and saved selection")

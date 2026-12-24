@@ -504,31 +504,6 @@ index d2609f548dafc4759ad02f67dd86ae2cb9cb938d..6e94f9ba468bf41dd019fbad6aa7500d
          Ok(ConfigApplyResult {
              warnings: installed
                  .warnings
-diff --git a/crates/api/src/control/proxy.rs b/crates/api/src/control/proxy.rs
-index a1efca57d9c3d9b3a1d9b8857b339bfeaf31c2a2..ec8550a2419c0574cca41ad08477f954b5809eb2 100644
---- a/crates/api/src/control/proxy.rs
-+++ b/crates/api/src/control/proxy.rs
-@@ -24,10 +24,19 @@ impl Control {
-         &self,
-         origin: Origin,
-         params: ProxySelectParams,
-+    ) -> Result<ProxySelectResult, ApiError> {
-+        self.proxy_select_as_with(origin, params, || true).await
-+    }
-+
-+    pub async fn proxy_select_as_with(
-+        &self,
-+        origin: Origin,
-+        params: ProxySelectParams,
-+        persist: impl FnOnce() -> bool,
-     ) -> Result<ProxySelectResult, ApiError> {
-         match self
-             .engine
--            .select_as(origin, &params.group, &params.proxy)
-+            .select_as_with(origin, &params.group, &params.proxy, persist)
-             .await
-         {
-             Ok(Selected { changed, seq }) => Ok(ProxySelectResult { changed, seq }),
 diff --git a/crates/api/src/lib.rs b/crates/api/src/lib.rs
 index dc6ac3f3a957163aebf85918278639586eb60bc7..55e4cb35e1f459b86292564b7fb32baa25916909 100644
 --- a/crates/api/src/lib.rs
@@ -708,7 +683,7 @@ index 2e0676e9f801a4332c8e47b9a7c8eadd0a6b86a8..ff966728214f7d5d545d358558869b48
  tokio-tungstenite = { workspace = true, features = ["connect"] }
  tracing-subscriber = { workspace = true }
 diff --git a/crates/controller/src/lib.rs b/crates/controller/src/lib.rs
-index 1f18ed2c2bbaf8e8020e432bc37f3f2425bc7d57..65f36018708012547892c6041310f724da5dac8d 100644
+index 1f18ed2c2bbaf8e8020e432bc37f3f2425bc7d57..f11dbe3b226edfc7aff18dd45c8e27e762a3b15e 100644
 --- a/crates/controller/src/lib.rs
 +++ b/crates/controller/src/lib.rs
 @@ -4,6 +4,10 @@
@@ -722,32 +697,136 @@ index 1f18ed2c2bbaf8e8020e432bc37f3f2425bc7d57..65f36018708012547892c6041310f724
  mod patch;
  mod routes;
  mod shapes;
-@@ -139,7 +143,7 @@ async fn run(
+@@ -30,6 +34,11 @@ use tokio_util::task::TaskTracker;
+ 
+ use crate::routes::Routes;
+ 
++#[cfg(unix)]
++type Adapter = Option<Arc<OpenWrt>>;
++#[cfg(not(unix))]
++type Adapter = Option<()>;
++
+ /// After an accept error that is not about one connection, such as running out of file
+ /// descriptors, the wait starts here and doubles up to the cap.
+ const FIRST_ACCEPT_BACKOFF: Duration = Duration::from_millis(5);
+@@ -43,11 +52,24 @@ const CLIENT_TIMEOUT: Duration = Duration::from_secs(30);
+ /// moves it when that changes. With no address it opens nothing. Returns once `stop`
+ /// is cancelled and every session it served has ended.
+ pub async fn serve(control: Arc<Control>, stop: CancellationToken) {
++    serve_with(control, stop, None).await;
++}
++
++async fn serve_with(control: Arc<Control>, stop: CancellationToken, adapter: Adapter) {
+     let mut settings = control.external_controller();
+     loop {
+         let current = settings.borrow_and_update().clone();
+         if !current.address.is_empty() {
+-            match TcpListener::bind(listen_address(&current.address)).await {
++            let address = listen_address(&current.address);
++            if adapter.is_some() && current.secret.is_empty() && !local_api(&address) {
++                tracing::error!("OpenWrt requires a secret for a non-loopback controller");
++                tokio::select! {
++                    changed = settings.changed() => if changed.is_err() { return; },
++                    () = stop.cancelled() => return,
++                }
++                continue;
++            }
++            match TcpListener::bind(address).await {
+                 Ok(listener) => {
+                     let tracker = TaskTracker::new();
+                     let ended = stop.child_token();
+@@ -55,7 +77,7 @@ pub async fn serve(control: Arc<Control>, stop: CancellationToken) {
+                     let sessions = Tasks::current(tracker.clone(), ended.clone());
+                     let bound = (Arc::new(current), settings.clone());
+                     let moved = tokio::select! {
+-                        never = run(control.clone(), listener, bound, sessions) => match never {},
++                        never = run(control.clone(), listener, bound, sessions, adapter.clone()) => match never {},
+                         changed = settings.changed() => changed.is_ok(),
+                         () = stop.cancelled() => false,
+                     };
+@@ -67,6 +89,15 @@ pub async fn serve(control: Arc<Control>, stop: CancellationToken) {
+                     }
+                     return;
+                 }
++                Err(err) if adapter.is_some() => {
++                    tracing::warn!("OpenWrt controller listen error: {err}; retrying");
++                    tokio::select! {
++                        () = tokio::time::sleep(Duration::from_secs(1)) => {},
++                        changed = settings.changed() => if changed.is_err() { return; },
++                        () = stop.cancelled() => return,
++                    }
++                    continue;
++                }
+                 Err(err) => tracing::error!("External controller listen error: {err}"),
+             }
+         }
+@@ -79,6 +110,11 @@ pub async fn serve(control: Arc<Control>, stop: CancellationToken) {
+     }
+ }
+ 
++fn local_api(address: &str) -> bool {
++    address.parse::<std::net::SocketAddr>().is_ok_and(|a| a.ip().is_loopback())
++        || address.split_once(':').is_some_and(|(host, _)| host.eq_ignore_ascii_case("localhost"))
++}
++
+ /// Go reads `:9090` as every interface.
+ fn listen_address(address: &str) -> String {
+     if address.starts_with(':') {
+@@ -97,6 +133,7 @@ async fn run(
+     listener: TcpListener,
+     (settings, in_force): (Arc<ControllerSettings>, watch::Receiver<ControllerSettings>),
+     sessions: Tasks,
++    adapter: Adapter,
+ ) -> Infallible {
+     let local = listener.local_addr().ok();
+     if let Some(local) = local {
+@@ -133,13 +170,15 @@ async fn run(
+         };
+         backoff = Duration::ZERO;
+         let (routes, in_force, bound) = (routes.clone(), in_force.clone(), settings.clone());
++        let adapter = adapter.clone();
+         sessions.spawn(async move {
+             let socket = Guarded::new(socket, Arc::new(slot));
+             let service = service_fn(move |request| {
++                let adapter = adapter.clone();
                  let (routes, in_force, bound) = (routes.clone(), in_force.clone(), bound.clone());
                  async move {
                      let in_force = (&*bound, &in_force);
 -                    Ok::<_, Infallible>(answer(&routes, in_force, request).await)
-+                    Ok::<_, Infallible>(answer(&routes, in_force, request, None).await)
++                    Ok::<_, Infallible>(answer(&routes, in_force, request, adapter).await)
                  }
              });
              let connection = http1::Builder::new()
-@@ -166,9 +170,8 @@ async fn answer(
+@@ -166,9 +205,8 @@ async fn answer(
      routes: &Routes,
      (bound, in_force): (&ControllerSettings, &watch::Receiver<ControllerSettings>),
      request: ::http::Request<hyper::body::Incoming>,
-+    persist: routes::PersistSelection<'_>,
++    _adapter: Adapter,
  ) -> ::http::Response<http::Body> {
 -    let method = request.method().clone();
 -    let headers = request.headers().clone();
      let (secret, cors) = {
          let settings = in_force.borrow();
          if settings.address != bound.address || settings.external_ui != bound.external_ui {
-@@ -176,7 +179,18 @@ async fn answer(
+@@ -176,7 +214,30 @@ async fn answer(
          }
          (settings.secret.clone(), settings.cors.clone())
      };
 -    let (secret, cors) = (secret.as_str(), &cors);
-+    answer_openwrt(routes, secret.as_str(), &cors, request, persist).await
++    #[cfg(unix)]
++    if let Some(adapter) = _adapter {
++        if secret.is_empty() && !local_api(&listen_address(&bound.address)) {
++            return http::retired();
++        }
++        // Use the live secret and CORS policy, including after a controller reload.
++        let mut response = adapter.answer(routes, &cors, secret.as_str(), request).await;
++        response.headers_mut().insert(
++            ::http::header::REFERRER_POLICY,
++            ::http::HeaderValue::from_static("no-referrer"),
++        );
++        return response;
++    }
++    answer_openwrt(routes, secret.as_str(), &cors, request).await
 +}
 +
 +async fn answer_openwrt(
@@ -755,40 +834,43 @@ index 1f18ed2c2bbaf8e8020e432bc37f3f2425bc7d57..65f36018708012547892c6041310f724
 +    secret: &str,
 +    cors: &concord_api::ControllerCors,
 +    request: ::http::Request<hyper::body::Incoming>,
-+    persist: routes::PersistSelection<'_>,
 +) -> ::http::Response<http::Body> {
 +    let method = request.method().clone();
 +    let headers = request.headers().clone();
      if http::is_preflight(&method, &headers) {
          return http::preflight(&headers, cors);
      }
-@@ -184,7 +198,7 @@ async fn answer(
-         Some(ui) if ui::is_file_request(&method, request.uri()) => {
-             ui.answer(request.uri().clone(), headers.clone()).await
-         }
--        _ if http::authorized(secret, &headers, request.uri()) => routes.handle(request).await,
-+        _ if http::authorized(secret, &headers, request.uri()) => routes.handle(request, persist).await,
-         _ => http::unauthorized(),
-     };
-     http::cors(&headers, &method, cors, &mut response);
+diff --git a/crates/controller/src/lib_tests.rs b/crates/controller/src/lib_tests.rs
+index f405688402c69bb4783cf8141ef3e223e6610537..876e92e2a1469143be313becb9388f1e01c0a39e 100644
+--- a/crates/controller/src/lib_tests.rs
++++ b/crates/controller/src/lib_tests.rs
+@@ -69,7 +69,7 @@ async fn serving(
+     let open = open(port);
+     let (set, in_force) = watch::channel(open.clone());
+     let sessions = Tasks::current(TaskTracker::new(), CancellationToken::new());
+-    tokio::spawn(run(control, listener, (Arc::new(open), in_force), sessions));
++    tokio::spawn(run(control, listener, (Arc::new(open), in_force), sessions, None));
+     let connection = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+     (set, BufReader::new(connection))
+ }
 diff --git a/crates/controller/src/openwrt.rs b/crates/controller/src/openwrt.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..1947f761d15ee869254bba39b3f28180bd9964c0
+index 0000000000000000000000000000000000000000..8842ca7eb2c5353af01b912125933d850c4fe38c
 --- /dev/null
 +++ b/crates/controller/src/openwrt.rs
-@@ -0,0 +1,817 @@
-+//! Dashboard and selection storage for Concord's OpenWrt standalone controller.
+@@ -0,0 +1,752 @@
++//! OpenWrt local management socket, dashboard publication and TLS compatibility.
 +
-+use std::collections::BTreeMap;
-+use std::io::{self, Read, Write};
++use std::io::{self, Read};
++#[cfg(test)]
++use std::io::Write;
 +use std::net::IpAddr;
 +use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 +use std::path::{Component, Path, PathBuf};
 +use std::sync::Arc;
 +
-+use concord_api::{Control, ControllerCors, Origin};
++use concord_api::{Control, ControllerCors};
 +use concord_common::Tasks;
-+use concord_proto::types::ProxySelectParams;
 +use futures_util::StreamExt;
 +use http::{Method, Request, Response, StatusCode, header};
 +use http_body_util::{BodyExt, StreamBody};
@@ -822,13 +904,11 @@ index 0000000000000000000000000000000000000000..1947f761d15ee869254bba39b3f28180
 +    dashboard_name: String,
 +    home: PathBuf,
 +    dashboard_root: PathBuf,
-+    store_selected: bool,
 +}
 +
 +pub struct OpenWrt {
 +    config: Settings,
 +    tls: Option<TlsAcceptor>,
-+    selection: Mutex<BTreeMap<String, String>>,
 +    update: Mutex<()>,
 +}
 +
@@ -900,23 +980,9 @@ index 0000000000000000000000000000000000000000..1947f761d15ee869254bba39b3f28180
 +            tls.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
 +            Some(TlsAcceptor::from(Arc::new(tls)))
 +        };
-+        let mut selection = BTreeMap::new();
-+        if config.store_selected {
-+            match std::fs::read(config.home.join("selections.json")) {
-+                Ok(data) => match serde_json::from_slice(&data) {
-+                    Ok(saved) => selection = saved,
-+                    Err(err) => tracing::warn!("ignoring invalid saved policy selections: {err}"),
-+                },
-+                Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-+                Err(err) => {
-+                    return Err(io::Error::other(format!("saved policy selections: {err}")));
-+                }
-+            }
-+        }
 +        Ok(Self {
 +            config,
 +            tls,
-+            selection: Mutex::new(selection),
 +            update: Mutex::new(()),
 +        })
 +    }
@@ -933,24 +999,28 @@ index 0000000000000000000000000000000000000000..1947f761d15ee869254bba39b3f28180
 +        let ended = stop.child_token();
 +        let _guard = ended.clone().drop_guard();
 +        let sessions = Tasks::current(tracker.clone(), ended.clone());
-+        let serves_rules = !state.config.listen.is_empty() || !state.config.tls_listen.is_empty();
++        // HTTP follows the core's watch channel. With TLS keep both listeners
++        // together on the existing TLS-capable path to avoid binding HTTP twice.
++        let serves_rules = state.tls.is_some();
 +        if serves_rules {
 +            control.engine().set_additional_rule_stats_listener(true);
 +        }
 +        let routes = Arc::new(Routes { control, sessions, ui: None });
-+        let restore = routes.sessions.spawn(state.clone().restore(routes.clone()));
 +        tokio::select! {
 +            _ = async {
 +                let _ = tokio::join!(
-+                    state
-+                        .clone()
-+                        .serve(&state.config.listen, None, routes.clone(), cors.clone()),
-+                    state.clone().serve(
-+                        &state.config.tls_listen,
-+                        state.tls.clone(),
-+                        routes.clone(),
-+                        cors
-+                    ),
++                    async {
++                        if state.tls.is_none() {
++                            crate::serve_with(
++                                routes.control.clone(), stop.clone(), Some(state.clone()),
++                            ).await;
++                        } else {
++                            let _ = tokio::join!(
++                                state.clone().serve(&state.config.listen, None, routes.clone(), cors.clone()),
++                                state.clone().serve(&state.config.tls_listen, state.tls.clone(), routes.clone(), cors.clone()),
++                            );
++                        }
++                    },
 +                    serve_status(
 +                        status_socket,
 +                        routes.clone(),
@@ -961,7 +1031,6 @@ index 0000000000000000000000000000000000000000..1947f761d15ee869254bba39b3f28180
 +            () = stop.cancelled() => {},
 +        }
 +        ended.cancel();
-+        restore.abort();
 +        tracker.close();
 +        tracker.wait().await;
 +        if serves_rules {
@@ -1033,7 +1102,7 @@ index 0000000000000000000000000000000000000000..1947f761d15ee869254bba39b3f28180
 +        let service = hyper::service::service_fn(move |request| {
 +            let (state, routes, cors) = (self.clone(), routes.clone(), cors.clone());
 +            async move {
-+                let mut response = state.answer(&routes, &cors, request).await;
++                let mut response = state.answer(&routes, &cors, &state.config.secret, request).await;
 +                response.headers_mut().insert(
 +                    header::REFERRER_POLICY,
 +                    header::HeaderValue::from_static("no-referrer"),
@@ -1050,21 +1119,36 @@ index 0000000000000000000000000000000000000000..1947f761d15ee869254bba39b3f28180
 +            .await;
 +    }
 +
-+    async fn answer(
++    pub(super) async fn answer(
 +        &self,
 +        routes: &Routes,
 +        cors: &ControllerCors,
++        secret: &str,
 +        mut request: Request<Incoming>,
 +    ) -> Response<reply::Body> {
 +        match request.uri().path() {
 +            path if path == "/ui" || path.starts_with("/ui/") => {
++                if self.config.dashboard_name.is_empty()
++                    && crate::ui::is_file_request(request.method(), request.uri())
++                {
++                    // Never serve the working directory or a profile-supplied path.
++                    // Resolve only the updater's release link, keeping live updates.
++                    let root = self.ui_root().await;
++                    let home = Arc::new(concord_platform::HomeDir::new(root));
++                    let Ok(dir) = concord_platform::file_server::ServedDir::of_profile(&home, ".") else {
++                        return reply::not_found();
++                    };
++                    let ui = crate::ui::Ui::new(dir, routes.sessions.clone());
++                    return ui.answer(request.uri().clone(), request.headers().clone()).await;
++                }
++                // Preserve named /ui/<name>/ links and HEAD requests.
 +                return self.dashboard(request).await;
 +            }
 +            "/upgrade/ui" => {
 +                if request.method() != Method::POST {
 +                    return reply::empty(StatusCode::METHOD_NOT_ALLOWED);
 +                }
-+                if !reply::authorized(&self.config.secret, request.headers(), request.uri()) {
++                if !reply::authorized(secret, request.headers(), request.uri()) {
 +                    return reply::unauthorized();
 +                }
 +                if request.headers().contains_key(header::ORIGIN) {
@@ -1084,74 +1168,24 @@ index 0000000000000000000000000000000000000000..1947f761d15ee869254bba39b3f28180
 +            }
 +            _ => {}
 +        }
-+        if self.config.store_selected && matches!(*request.method(), Method::PUT | Method::DELETE) {
-+            let path = reply::segments(request.uri().path());
-+            if let [kind, _] = path.as_slice()
-+                && kind == "proxies"
-+            {
-+                let mut saved = self.selection.lock().await;
-+                let mut persist = |group: &str, name: &str| {
-+                    let mut next = saved.clone();
-+                    if name.is_empty() {
-+                        next.remove(group);
-+                    } else {
-+                        next.insert(group.to_owned(), name.to_owned());
-+                    }
-+                    if *saved != next {
-+                        if let Err(err) = save(&self.config.home, &next) {
-+                            tracing::warn!("saving policy selections: {err}");
-+                            return false;
-+                        }
-+                        *saved = next;
-+                    }
-+                    true
-+                };
-+                return crate::answer_openwrt(
-+                    routes,
-+                    &self.config.secret,
-+                    cors,
-+                    request,
-+                    Some(&mut persist),
-+                )
-+                .await;
-+            }
-+        }
-+        crate::answer_openwrt(routes, &self.config.secret, cors, request, None).await
++        crate::answer_openwrt(routes, secret, cors, request).await
 +    }
 +
-+    async fn restore(self: Arc<Self>, routes: Arc<Routes>) {
-+        let mut pending = self.selection.lock().await.clone();
-+        let restore = async {
-+            while !pending.is_empty() {
-+                for (group, name) in pending.clone() {
-+                    let saved = self.selection.lock().await;
-+                    if saved.get(&group) != Some(&name)
-+                        || routes
-+                            .control
-+                            .proxy_select_as(
-+                                Origin::Controller,
-+                                ProxySelectParams {
-+                                    group: group.clone(),
-+                                    proxy: name,
-+                                },
-+                            )
-+                            .await
-+                            .is_ok()
-+                    {
-+                        pending.remove(&group);
-+                    }
-+                }
-+                if !pending.is_empty() {
-+                    time::sleep(time::Duration::from_millis(500)).await;
-+                }
-+            }
-+        };
-+        if time::timeout(time::Duration::from_secs(30), restore)
-+            .await
-+            .is_err()
++    async fn ui_root(&self) -> PathBuf {
++        let base = self.config.home.join("dashboard");
++        if let Ok(target) = tokio::fs::read_link(base.join("current")).await
++            && target.components().all(|p| matches!(p, Component::Normal(_)))
++            && let Some(Component::Normal(first)) = target.components().next()
++            && first.to_string_lossy().starts_with("release-")
 +        {
-+            tracing::warn!("could not restore all saved policy selections");
++            let path = base.join(target);
++            if let Ok(real) = tokio::fs::canonicalize(&path).await
++                && real == path && real.join("index.html").is_file()
++            {
++                return real;
++            }
 +        }
++        self.config.dashboard_root.clone()
 +    }
 +
 +    async fn dashboard(&self, request: Request<Incoming>) -> Response<reply::Body> {
@@ -1187,15 +1221,7 @@ index 0000000000000000000000000000000000000000..1947f761d15ee869254bba39b3f28180
 +        {
 +            return reply::not_found();
 +        }
-+        let current = self.config.home.join("dashboard/current");
-+        let root = if tokio::fs::metadata(current.join("index.html"))
-+            .await
-+            .is_ok()
-+        {
-+            &current
-+        } else {
-+            &self.config.dashboard_root
-+        };
++        let root = self.ui_root().await;
 +        let Ok(root) = tokio::fs::canonicalize(root).await else {
 +            return reply::not_found();
 +        };
@@ -1367,7 +1393,7 @@ index 0000000000000000000000000000000000000000..1947f761d15ee869254bba39b3f28180
 +                let published = published.clone();
 +                async move {
 +                    let response = match (request.method(), request.uri().path()) {
-+                        (&Method::GET, "/providers/rules") => routes.handle(request, None).await,
++                        (&Method::GET, "/providers/rules") => routes.handle(request).await,
 +                        (&Method::PUT, "/configs") => routes.reload(request, true).await,
 +                        (&Method::GET, "/health") => {
 +                            use concord_api::ListenerKind;
@@ -1437,15 +1463,6 @@ index 0000000000000000000000000000000000000000..1947f761d15ee869254bba39b3f28180
 +        std::fs::read(home.join(value))
 +            .map_err(|err| io::Error::other(format!("dashboard TLS file: {err}")))
 +    }
-+}
-+
-+fn save(home: &Path, selection: &BTreeMap<String, String>) -> io::Result<()> {
-+    let mut file = tempfile::NamedTempFile::new_in(home)?;
-+    serde_json::to_writer(&mut file, selection)?;
-+    file.flush()?;
-+    file.as_file().sync_all()?;
-+    file.persist(home.join("selections.json"))?;
-+    Ok(())
 +}
 +
 +mod dashboard;
@@ -1802,154 +1819,10 @@ index 870561b97ddafaa801693a4603bacd17bce11a7d..8b789bc25b6cff9ac34f5ffc99cc3623
              assert!(matches!(patch_params(body, false), Err(Refusal::Invalid)));
          }
 diff --git a/crates/controller/src/routes.rs b/crates/controller/src/routes.rs
-index 02919f3ed7e8bfb5d3de83f37af2e9dd34d33ec2..37a645ca18dc0f33966dcdb117f6e24ad957f937 100644
+index 02919f3ed7e8bfb5d3de83f37af2e9dd34d33ec2..82302c5261d4197e5d6b7e7815e9dd911cc0fdf9 100644
 --- a/crates/controller/src/routes.rs
 +++ b/crates/controller/src/routes.rs
-@@ -5,10 +5,9 @@ use std::time::Duration;
- use concord_api::{Control, ControlService, DelayTarget, Delivery, Origin, Reload};
- use concord_common::Tasks;
- use concord_proto::types::{
--    ConnectionCloseParams, DelayRunEvent, DnsQueryParams, Empty, ProviderKind, ProxySelectParams,
--    ProxyStatesParams,
-+    ConnectionCloseParams, DelayRunEvent, DnsQueryParams, Empty, ProviderKind, ProxyStatesParams,
- };
--use concord_proto::{ApiError, ErrorData, MAX_MESSAGE};
-+use concord_proto::{ErrorData, MAX_MESSAGE};
- use futures_util::StreamExt;
- use http::{Method, Request, Response, StatusCode};
- use http_body_util::{BodyExt, Limited};
-@@ -27,6 +26,9 @@ use crate::{CLIENT_TIMEOUT, stream};
- 
- const DEFAULT_CONNECTIONS_INTERVAL_MS: u64 = 1000;
- 
-+mod selection;
-+pub(super) use selection::PersistSelection;
-+
- pub struct Routes {
-     pub control: Arc<Control>,
-     pub sessions: Tasks,
-@@ -34,7 +36,11 @@ pub struct Routes {
- }
- 
- impl Routes {
--    pub async fn handle(&self, request: Request<Incoming>) -> Response<Body> {
-+    pub(super) async fn handle(
-+        &self,
-+        request: Request<Incoming>,
-+        persist: PersistSelection<'_>,
-+    ) -> Response<Body> {
-         let method = request.method().clone();
-         let path = segments(request.uri().path());
-         let path: Vec<&str> = path.iter().map(String::as_str).collect();
-@@ -57,7 +63,7 @@ impl Routes {
-             }
-             (&Method::GET, ["logs"]) => self.logs(request).await,
-             (_, ["configs", ..]) => self.configs(request, &method, &path[1..]).await,
--            (_, ["proxies", rest @ ..]) => self.proxies(request, &method, rest).await,
-+            (_, ["proxies", rest @ ..]) => self.proxies(request, &method, rest, persist).await,
-             (&Method::GET, ["group", rest @ ..]) => self.groups(request, rest).await,
-             (&Method::GET, ["rules"]) => self.rules(),
-             (&Method::PATCH, ["rules", "disable"]) => self.disable_rules(request).await,
-@@ -126,6 +132,7 @@ impl Routes {
-         request: Request<Incoming>,
-         method: &Method,
-         rest: &[&str],
-+        persist: PersistSelection<'_>,
-     ) -> Response<Body> {
-         let Some(catalog) = self.catalog().await else {
-             return not_found();
-@@ -138,8 +145,8 @@ impl Routes {
-                 };
-                 match (method, tail) {
-                     (&Method::GET, []) => json(&proxy),
--                    (&Method::PUT, []) => self.select(request, &catalog, name).await,
--                    (&Method::DELETE, []) => self.unfix(&catalog, name).await,
-+                    (&Method::PUT, []) => self.select(request, &catalog, name, persist).await,
-+                    (&Method::DELETE, []) => self.unfix(&catalog, name, persist).await,
-                     (&Method::GET, ["delay"]) => {
-                         self.delay(&request, DelayTarget::Direct, name).await
-                     }
-@@ -150,70 +157,6 @@ impl Routes {
-         }
-     }
- 
--    async fn select(
--        &self,
--        request: Request<Incoming>,
--        catalog: &Catalog,
--        group: &str,
--    ) -> Response<Body> {
--        let Some(body): Option<Value> = read_json(request).await else {
--            return bad_request();
--        };
--        let Some(name) = body.get("name").and_then(Value::as_str) else {
--            return bad_request();
--        };
--        let selectable = catalog
--            .group(group)
--            .is_some_and(|info| info.kind == "Selector" || info.fixed.is_some());
--        if !selectable {
--            return error(StatusCode::BAD_REQUEST, "Must be a Selector");
--        }
--        let params = ProxySelectParams {
--            group: group.to_string(),
--            proxy: name.to_string(),
--        };
--        match self
--            .control
--            .proxy_select_as(Origin::Controller, params)
--            .await
--        {
--            Ok(_) => empty(StatusCode::NO_CONTENT),
--            Err(err) if matches!(err.data, ErrorData::NotFound { .. }) => error(
--                StatusCode::BAD_REQUEST,
--                "Selector update error: proxy not exist",
--            ),
--            Err(err) => error(
--                StatusCode::BAD_REQUEST,
--                &format!("Selector update error: {}", err.message),
--            ),
--        }
--    }
--
--    /// `proxies.go:150-160`: only a group that can be fixed, not a selector.
--    async fn unfix(&self, catalog: &Catalog, group: &str) -> Response<Body> {
--        if !catalog
--            .group(group)
--            .is_some_and(|info| info.fixed.is_some())
--        {
--            return bad_request();
--        }
--        match self.clear_fixed(group).await {
--            Ok(()) => empty(StatusCode::NO_CONTENT),
--            Err(_) => bad_request(),
--        }
--    }
--
--    async fn clear_fixed(&self, group: &str) -> Result<(), ApiError> {
--        let params = ProxySelectParams {
--            group: group.to_string(),
--            proxy: String::new(),
--        };
--        self.control
--            .proxy_select_as(Origin::Controller, params)
--            .await
--            .map(|_| ())
--    }
--
-     /// `proxies.go:106-148`: a bad `timeout` or `expected` is 400, a deadline
-     /// already past is 504, any other failure 503.
-     async fn delay(
-@@ -264,7 +207,7 @@ impl Routes {
-             [] => json(&shapes::group(info, catalog.states.get(*name))),
-             ["delay"] => {
-                 if info.fixed.is_some() {
--                    let _ = self.clear_fixed(name).await;
-+                    let _ = self.clear_fixed(name, None).await;
-                 }
-                 let targets = self.control.group_targets(name);
-                 self.group_delay(&request, targets).await
-@@ -505,7 +448,7 @@ impl Routes {
+@@ -505,7 +505,7 @@ impl Routes {
                  Err(err) => error(StatusCode::SERVICE_UNAVAILABLE, &err.message),
              },
              (&Method::PATCH, []) => self.patch(request).await,
@@ -1958,7 +1831,7 @@ index 02919f3ed7e8bfb5d3de83f37af2e9dd34d33ec2..37a645ca18dc0f33966dcdb117f6e24a
              (&Method::POST, ["geo"]) => self.update_geo().await,
              _ => method_not_allowed(),
          }
-@@ -536,7 +479,11 @@ impl Routes {
+@@ -536,7 +536,11 @@ impl Routes {
  
      /// `configs.go:405-454`. A host owns the profile, so only a core running on
      /// its own reloads one; mihomo's embedded builds refuse this the same way.
@@ -1971,7 +1844,7 @@ index 02919f3ed7e8bfb5d3de83f37af2e9dd34d33ec2..37a645ca18dc0f33966dcdb117f6e24a
          if self.control.host_owned() {
              return error(
                  StatusCode::METHOD_NOT_ALLOWED,
-@@ -555,11 +502,16 @@ impl Routes {
+@@ -555,11 +559,16 @@ impl Routes {
              (None, Some(path)) => Reload::Path(path),
              (None, None) => Reload::Started,
          };
@@ -1993,109 +1866,6 @@ index 02919f3ed7e8bfb5d3de83f37af2e9dd34d33ec2..37a645ca18dc0f33966dcdb117f6e24a
              Ok(_) => empty(StatusCode::NO_CONTENT),
              Err(err) => error(StatusCode::BAD_REQUEST, &err.message),
          }
-diff --git a/crates/controller/src/routes/selection.rs b/crates/controller/src/routes/selection.rs
-new file mode 100644
-index 0000000000000000000000000000000000000000..89656a04f56a2ff2aa941cb886add7a114ee518a
---- /dev/null
-+++ b/crates/controller/src/routes/selection.rs
-@@ -0,0 +1,97 @@
-+use concord_api::Origin;
-+use concord_proto::types::ProxySelectParams;
-+use concord_proto::{ApiError, ErrorData};
-+use http::{Request, Response, StatusCode};
-+use hyper::body::Incoming;
-+use serde_json::Value;
-+
-+use super::{Catalog, Routes, read_json};
-+use crate::http::{Body, bad_request, empty, error};
-+
-+pub(crate) type PersistSelection<'a> = Option<&'a mut (dyn FnMut(&str, &str) -> bool + Send)>;
-+
-+impl Routes {
-+    pub(super) async fn select(
-+        &self,
-+        request: Request<Incoming>,
-+        catalog: &Catalog,
-+        group: &str,
-+        persist: PersistSelection<'_>,
-+    ) -> Response<Body> {
-+        let Some(body): Option<Value> = read_json(request).await else {
-+            return bad_request();
-+        };
-+        let Some(name) = body.get("name").and_then(Value::as_str) else {
-+            return bad_request();
-+        };
-+        let selectable = catalog
-+            .group(group)
-+            .is_some_and(|info| info.kind == "Selector" || info.fixed.is_some());
-+        if !selectable {
-+            return error(StatusCode::BAD_REQUEST, "Must be a Selector");
-+        }
-+        let params = ProxySelectParams {
-+            group: group.to_string(),
-+            proxy: name.to_string(),
-+        };
-+        match self
-+            .control
-+            .proxy_select_as_with(Origin::Controller, params, || {
-+                persist.is_none_or(|save| save(group, name))
-+            })
-+            .await
-+        {
-+            Ok(_) => empty(StatusCode::NO_CONTENT),
-+            Err(err) if matches!(err.data, ErrorData::Internal) => {
-+                error(StatusCode::INTERNAL_SERVER_ERROR, &err.message)
-+            }
-+            Err(err) if matches!(err.data, ErrorData::NotFound { .. }) => error(
-+                StatusCode::BAD_REQUEST,
-+                "Selector update error: proxy not exist",
-+            ),
-+            Err(err) => error(
-+                StatusCode::BAD_REQUEST,
-+                &format!("Selector update error: {}", err.message),
-+            ),
-+        }
-+    }
-+
-+    /// `proxies.go:150-160`: only a group that can be fixed, not a selector.
-+    pub(super) async fn unfix(
-+        &self,
-+        catalog: &Catalog,
-+        group: &str,
-+        persist: PersistSelection<'_>,
-+    ) -> Response<Body> {
-+        if !catalog
-+            .group(group)
-+            .is_some_and(|info| info.fixed.is_some())
-+        {
-+            return bad_request();
-+        }
-+        match self.clear_fixed(group, persist).await {
-+            Ok(()) => empty(StatusCode::NO_CONTENT),
-+            Err(err) if matches!(err.data, ErrorData::Internal) => {
-+                error(StatusCode::INTERNAL_SERVER_ERROR, &err.message)
-+            }
-+            Err(_) => bad_request(),
-+        }
-+    }
-+
-+    pub(super) async fn clear_fixed(
-+        &self,
-+        group: &str,
-+        persist: PersistSelection<'_>,
-+    ) -> Result<(), ApiError> {
-+        let params = ProxySelectParams {
-+            group: group.to_string(),
-+            proxy: String::new(),
-+        };
-+        self.control
-+            .proxy_select_as_with(Origin::Controller, params, || {
-+                persist.is_none_or(|save| save(group, ""))
-+            })
-+            .await
-+            .map(|_| ())
-+    }
-+}
 diff --git a/crates/controller/tests/routes.rs b/crates/controller/tests/routes.rs
 index 27b90f401d0ee4911887c2470fa27b36c3977dff..cbf49ea892fd51cc291da9404d170416e6de9ddd 100644
 --- a/crates/controller/tests/routes.rs
@@ -2246,38 +2016,10 @@ index f45ddb686eece33c684f3e2c27ece90cd27b83ab..dd483607b785c3be1179c1b1df1dba68
  
  pub struct Engine {
 diff --git a/crates/engine/src/engine/proxies.rs b/crates/engine/src/engine/proxies.rs
-index ca6c3b180ec8ec0750b66eb19bfbdfb308058b43..7ebf31638172d50a827d1e85bc5868ee7c1c8f61 100644
+index ca6c3b180ec8ec0750b66eb19bfbdfb308058b43..1e57e57b464b8a269769c5e2b048e83c0ff2c0c9 100644
 --- a/crates/engine/src/engine/proxies.rs
 +++ b/crates/engine/src/engine/proxies.rs
-@@ -87,8 +87,20 @@ impl Engine {
-         // Saved and put in force by a task that outlives its caller, so no pick is saved
-         // without being in force.
-         let committed = self
--            .hand_over(async move { Ok(engine.commit_selection(origin, &group, &proxy).await) })
-+            .hand_over(async move { Ok(engine.commit_selection(origin, &group, &proxy, || true).await) })
-             .await??;
-+        Self::finish_pick(committed).await
-+    }
-+
-+    pub async fn select_as_with(self: &Arc<Self>, origin: Origin, group: &str, proxy: &str, persist: impl FnOnce() -> bool) -> Result<Selected, SelectFailure> {
-+        if !self.profile_controller.load(Ordering::Relaxed) {
-+            return self.select_as(origin, group, proxy).await;
-+        }
-+        let committed = self.commit_selection(origin, group, proxy, persist).await?;
-+        Self::finish_pick(committed).await
-+    }
-+
-+    async fn finish_pick(committed: Committed) -> Result<Selected, SelectFailure> {
-         let Committed {
-             outbounds,
-             staged,
-@@ -112,11 +124,18 @@ impl Engine {
-         origin: Origin,
-         group: &str,
-         proxy: &str,
-+        persist: impl FnOnce() -> bool,
-     ) -> Result<Committed, SelectFailure> {
-         let mut accepted = match self.profile_controller.load(Ordering::Relaxed) {
+@@ -117,6 +117,12 @@ impl Engine {
              true => None,
              false => Some(self.accepted.lock().await),
          };
@@ -2290,7 +2032,7 @@ index ca6c3b180ec8ec0750b66eb19bfbdfb308058b43..7ebf31638172d50a827d1e85bc5868ee
          let outbounds = self.outbounds().ok_or(SelectError::NoGroup)?;
          let prepared = outbounds.prepare_selection(group, proxy)?;
          if let Some(target) = accepted.as_deref_mut().and_then(Option::as_mut) {
-@@ -128,8 +147,16 @@ impl Engine {
+@@ -128,7 +134,10 @@ impl Engine {
              }
              target.commit(header).await?;
          }
@@ -2300,14 +2042,8 @@ index ca6c3b180ec8ec0750b66eb19bfbdfb308058b43..7ebf31638172d50a827d1e85bc5868ee
 +            None => self.intent.lock().await,
 +        };
          let before = outbounds.selection(group);
-+        if !persist() {
-+            return Err(SelectFailure::Unsaved(Failure::core(
-+                "could not save policy selection",
-+            )));
-+        }
          let staged = outbounds.publish_selection(prepared);
          let after = outbounds.selection(group);
-         if after != before {
 diff --git a/crates/engine/src/engine/setup.rs b/crates/engine/src/engine/setup.rs
 index bec7e219bf79a925389e56dbd7dafbf73a829803..8bda50b759e95f89c290c768d98db251a6fb1e58 100644
 --- a/crates/engine/src/engine/setup.rs

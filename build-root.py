@@ -2003,7 +2003,7 @@ put("etc/nikkic/scripts/firewall_include.sh", project / "files/firewall-include.
 keep = renamed((upstream / "nikki.upgrade").read_text()).replace("/run/providers/", "/run/core/providers/")
 put(
     "lib/upgrade/keep.d/nikkic",
-    keep + "/etc/nikkic/run/core/rules/\n/etc/nikkic/run/core/proxies/\n/etc/nikkic/run/core/fake-ip.cache\n/etc/nikkic/run/core/fake-ip6.cache\n/etc/nikkic/run/selections.json\n/etc/nikkic/tsnet/enabled\n/etc/nikkic/cn-bypass/\n",
+    keep + "/etc/nikkic/run/core/rules/\n/etc/nikkic/run/core/proxies/\n/etc/nikkic/run/core/fake-ip.cache\n/etc/nikkic/run/core/fake-ip6.cache\n/etc/nikkic/run/core/selected.bin\n/etc/nikkic/run/selections.json\n/etc/nikkic/tsnet/enabled\n/etc/nikkic/cn-bypass/\n",
 )
 put("etc/nikkic/scripts/core.sh", project / "files/core.sh", 0o755)
 put("etc/nikkic/scripts/health.sh", project / "files/health.sh", 0o755)
