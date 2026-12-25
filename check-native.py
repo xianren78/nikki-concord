@@ -5,14 +5,19 @@ import os
 from pathlib import Path
 import secrets
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
 import time
 
 
-def api(method, path, data=None, auth=True, expected=200):
-    client = http.client.HTTPConnection("127.0.0.1", port, timeout=4)
+def api(method, path, data=None, auth=True, expected=200, tls=False):
+    if tls:
+        context = ssl.create_default_context(cafile=str(root / "controller.pem"))
+        client = http.client.HTTPSConnection("127.0.0.1", tls_port, timeout=4, context=context)
+    else:
+        client = http.client.HTTPConnection("127.0.0.1", port, timeout=4)
     headers = {"Content-Type": "application/json"}
     if auth:
         headers["Authorization"] = "Bearer " + secret
@@ -34,7 +39,7 @@ def local(path, payload=None):
     return subprocess.check_output(args + ["http://localhost" + path])
 
 
-def check(second):
+def check(second, tls=False):
     proc = subprocess.Popen([exe, "run", "-d", home, "-c", config], env=env)
     try:
         for _ in range(150):
@@ -51,7 +56,12 @@ def check(second):
             raise RuntimeError("controller did not start")
         api("GET", "/proxies/G", auth=False, expected=401)
         assert api("GET", "/ui/", auth=False) == b"native-panel"
-        assert "serviceFault" in json.loads(local("/health"))
+        health = json.loads(local("/health?activation=1"))
+        assert health["currentProfile"] and not health["serviceFault"], health
+        if tls:
+            api("GET", "/proxies/G", auth=False, expected=401, tls=True)
+            assert json.loads(api("GET", "/proxies/G", tls=True))["now"] == "REJECT"
+            assert api("GET", "/ui/", auth=False, tls=True) == b"native-panel"
         if not second:
             api("PUT", "/proxies/G", {"name": "REJECT"}, expected=204)
             assert json.loads((home / "selected.bin").read_text())["G"] == "REJECT"
@@ -97,6 +107,24 @@ rules: [ "MATCH,G" ]
     sock = root / "status.sock"
     env = dict(os.environ, NIKKIC_CONTROLLER_CONFIG=str(settings), NIKKIC_STATUS_SOCKET=str(sock))
     subprocess.run([exe, "--check-openwrt-controller", settings], check=True)
+    result = subprocess.check_output([exe, "-t", "-c", config, "--home", home])
+    assert "warnings" in json.loads(result)
     check(False)
     check(True)
-    print("PASS native HTTP, authentication, UI, status socket, reload and saved selection")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        tls_port = s.getsockname()[1]
+        if tls_port == port:
+            with socket.socket() as other:
+                other.bind(("127.0.0.1", 0))
+                tls_port = other.getsockname()[1]
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                    "-days", "1", "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
+                    "-keyout", "controller.key", "-out", "controller.pem"],
+                   cwd=root, check=True, stderr=subprocess.PIPE)
+    cfg = json.loads(settings.read_text())
+    cfg.update(TLSListen=f"127.0.0.1:{tls_port}", Certificate="controller.pem", Key="controller.key")
+    settings.write_text(json.dumps(cfg))
+    subprocess.run([exe, "--check-openwrt-controller", settings], check=True)
+    check(True, tls=True)
+    print("PASS native HTTP/HTTPS, authentication, UI, activation, reload and saved selection")
