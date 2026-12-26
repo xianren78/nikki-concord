@@ -39,6 +39,28 @@ def local(path, payload=None):
     return subprocess.check_output(args + ["http://localhost" + path])
 
 
+def check_conflicts():
+    original = (home / "config.yaml").read_bytes()
+    with socket.socket() as tcp, socket.socket(type=socket.SOCK_DGRAM) as udp:
+        tcp.bind(("127.0.0.1", 0))
+        tcp.listen()
+        udp.bind(("127.0.0.1", 0))
+        busy = tcp.getsockname()[1]
+        dns = udp.getsockname()[1]
+        api("PATCH", "/configs", {"mixed-port": busy}, expected=400)
+        for extra in [f"mixed-port: {busy}\n",
+                      f"dns:\n  enable: true\n  listen: 127.0.0.1:{dns}\n  nameserver: [1.1.1.1]\n"]:
+            api("PUT", "/configs?force=true", {"payload": extra + config.read_text()}, expected=400)
+            assert (home / "config.yaml").read_bytes() == original
+            health = json.loads(local("/health?activation=1"))
+            assert health["currentProfile"] and not health["serviceFault"], health
+    # The same port must work after the blocker is removed.
+    api("PATCH", "/configs", {"mixed-port": busy}, expected=204)
+    with socket.create_connection(("127.0.0.1", busy), timeout=3):
+        pass
+    print("PASS rejected occupied proxy and DNS ports, preserved profile and reused released port")
+
+
 def check(second, tls=False):
     proc = subprocess.Popen([exe, "run", "-d", home, "-c", config], env=env)
     try:
@@ -65,6 +87,7 @@ def check(second, tls=False):
         if not second:
             api("PUT", "/proxies/G", {"name": "REJECT"}, expected=204)
             assert json.loads((home / "selected.bin").read_text())["G"] == "REJECT"
+            check_conflicts()
             local("/configs", {"payload": config.read_text()})
         assert json.loads(api("GET", "/proxies/G"))["now"] == "REJECT"
         assert not (root / "selections.json").exists()
