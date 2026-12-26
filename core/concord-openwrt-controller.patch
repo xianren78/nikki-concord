@@ -1562,6 +1562,67 @@ index 54447d35c5215a4e84f39d14a4080a7eaeef0e43..ae4d0da6569afcbcc014e7a6ade7784e
          let Some(source): Option<Option<Object<ConfigSource>>> = read_json(request).await else {
              return bad_request();
          };
+diff --git a/crates/engine/src/dns_server.rs b/crates/engine/src/dns_server.rs
+index d786dfe6e969ca2c9cb4d69ec62957cee0b9650f..f150e7423acf9e385fe9f4da8c52c6a859ff5c23 100644
+--- a/crates/engine/src/dns_server.rs
++++ b/crates/engine/src/dns_server.rs
+@@ -83,6 +83,8 @@ fn first_bound<T>(
+     }
+ }
+ 
++pub(crate) struct ReservedDns(SocketAddr, UdpSocket, TcpListener);
++
+ impl DnsServer {
+     pub fn start(
+         address: &str,
+@@ -91,6 +93,11 @@ impl DnsServer {
+         tasks: &Tasks,
+         endpoint: Endpoint,
+     ) -> io::Result<Self> {
++        let held = Self::reserve(address, mark, tasks)?;
++        Ok(Self::activate(address, mark, config, tasks, endpoint, held))
++    }
++
++    pub(crate) fn reserve(address: &str, mark: u32, tasks: &Tasks) -> io::Result<ReservedDns> {
+         let addr = listen_address(address).ok_or(io::ErrorKind::InvalidInput)?;
+         let _runtime = tasks.enter();
+         let (addr, udp, tcp) = first_bound(addr, |addr| {
+@@ -104,6 +111,18 @@ impl DnsServer {
+             ))
+         })?;
+ 
++        Ok(ReservedDns(addr, udp, tcp))
++    }
++
++    pub(crate) fn activate(
++        address: &str,
++        mark: u32,
++        config: Arc<Runtime>,
++        tasks: &Tasks,
++        endpoint: Endpoint,
++        ReservedDns(addr, udp, tcp): ReservedDns,
++    ) -> Self {
++        let _runtime = tasks.enter();
+         // A new runtime can already be looking names up while the old listener is serving.
+         endpoint.0.store((addr.port() != 0).then(|| Arc::new(addr)));
+         let config = Arc::new(ArcSwap::new(config));
+@@ -111,14 +130,14 @@ impl DnsServer {
+         let (tasks, serving) = tasks.child_scope(stop.clone());
+         tasks.spawn(serve_udp(Arc::new(udp), config.clone(), tasks.clone()));
+         tasks.spawn(serve_tcp(tcp, stop.clone(), config.clone(), tasks.clone()));
+-        Ok(DnsServer {
++        DnsServer {
+             address: address.to_string(),
+             endpoint,
+             mark,
+             config,
+             stop,
+             serving,
+-        })
++        }
+     }
+ 
+     /// Returns once the accept loops and every answer in flight have let go of the sockets.
 diff --git a/crates/engine/src/engine.rs b/crates/engine/src/engine.rs
 index efbe789db7355be0d45b06f73dafc9a19a472c6e..3721f4f0b8b8e62ed30c45118623720e380d3319 100644
 --- a/crates/engine/src/engine.rs
@@ -1575,10 +1636,73 @@ index efbe789db7355be0d45b06f73dafc9a19a472c6e..3721f4f0b8b8e62ed30c45118623720e
  
  /// What only the holder of the config guard reaches.
 diff --git a/crates/engine/src/engine/install.rs b/crates/engine/src/engine/install.rs
-index fb101b0746dd1754bc72576d2c0430c9e43b9352..f00e32fbee503420f3f15232034ee5f32689a917 100644
+index fb101b0746dd1754bc72576d2c0430c9e43b9352..ae0fc7d0919e3a708e72ac1083cb50bfe265bf39 100644
 --- a/crates/engine/src/engine/install.rs
 +++ b/crates/engine/src/engine/install.rs
-@@ -274,7 +274,7 @@ impl Engine {
+@@ -42,6 +42,8 @@ struct Saved {
+ }
+ 
+ struct Steps {
++    ports: concord_inbound::ReservedPorts,
++    dns: Option<crate::dns_server::ReservedDns>,
+     mesh: concord_mesh::MeshPlan,
+     watchdog: WatchdogPlan,
+     /// Held until the config is announced, so no pick is saved onto the target it replaces.
+@@ -50,6 +52,7 @@ struct Steps {
+ }
+ 
+ struct Live {
++    dns: Option<crate::dns_server::ReservedDns>,
+     state: OwnedMutexGuard<Exclusive>,
+     home: Arc<HomeDir>,
+     selections: Arc<SelectionStore>,
+@@ -88,9 +91,19 @@ impl Prepared {
+             Some(held) => held,
+             None => engine.config.target.clone().lock_owned().await,
+         };
++        // Never tear down live listeners to probe an overlapping replacement.
++        // The exclusive config guard keeps the current bindings stable until handover.
++        let (ports, dns) = if engine.is_running() && std::env::var_os("NIKKIC_CONTROLLER_CONFIG").is_some() {
++            let dns = self.state.dns.reserve(applied)?;
++            (self.state.listeners.reserve(applied).await?, dns)
++        } else {
++            (Default::default(), None)
++        };
+         let save = std::mem::replace(&mut self.save, Save::Nothing);
+         let durable = write_save(&self.home, save).await?;
+         Ok(Steps {
++            ports,
++            dns,
+             mesh,
+             watchdog,
+             accepted,
+@@ -140,7 +153,7 @@ impl Saved {
+         let applied = applied.as_ref().expect("applied installed in commit");
+         // Before the announcement, after which a credential or port it drops admits no one.
+         engine.env.tunnel.set_status(TunnelStatus::Running);
+-        engine.hand_over_listeners(listeners, applied).await;
++        engine.hand_over_reserved(listeners, applied, steps.ports).await;
+         if let Some(on_committed) = setup.on_committed {
+             on_committed(Outcome::Installed {
+                 general: &applied.general,
+@@ -152,6 +165,7 @@ impl Saved {
+         drop(changes);
+         drop(steps.accepted);
+         Live {
++            dns: steps.dns,
+             state,
+             home: setup.home,
+             selections: setup.selections,
+@@ -181,7 +195,7 @@ impl Live {
+         // Before the old saver is told to stop: a query the old resolver took after the last
+         // snapshot would hand out an address no file holds.
+         let (address, mark) = (&applied.dns_listen, applied.dns_listen_mark);
+-        state.dns.sync(address, mark, &self.runtime).await;
++        state.dns.sync(address, mark, &self.runtime, self.dns).await;
+         if engine.is_running() {
+             engine.reconcile_tun(&mut state.tun, applied).await;
+         }
+@@ -274,7 +288,7 @@ impl Engine {
          if let Some(servers) = settings.system_dns.clone() {
              runtime.dns.set_system_servers(servers);
          }
@@ -1588,10 +1712,22 @@ index fb101b0746dd1754bc72576d2c0430c9e43b9352..f00e32fbee503420f3f15232034ee5f3
      }
  }
 diff --git a/crates/engine/src/engine/listeners.rs b/crates/engine/src/engine/listeners.rs
-index 00e04371fd214005a076fbac08887214042cfa32..51b07d697e1afbacd5fc14670021c8fb1c4086f0 100644
+index 00e04371fd214005a076fbac08887214042cfa32..1d0edac3934ae7365955a7fd695324bb0f3ee3c3 100644
 --- a/crates/engine/src/engine/listeners.rs
 +++ b/crates/engine/src/engine/listeners.rs
-@@ -15,7 +15,7 @@ use crate::inbounds::Inbounds;
+@@ -7,7 +7,10 @@ use concord_platform::Platform;
+ use concord_tunnel::Runtime;
+ 
+ use super::status::Status;
+-use crate::dns_server::{DnsServer, Endpoint};
++use crate::dns_server::{DnsServer, Endpoint, ReservedDns};
++use crate::apply::{Applied, listen_spec};
++use crate::error::Failure;
++use concord_inbound::ReservedPorts;
+ use crate::faults::{Service, ServiceFault};
+ use crate::inbounds::Inbounds;
+ 
+@@ -15,12 +18,25 @@ use crate::inbounds::Inbounds;
  pub(crate) struct ListenerSet {
      status: Arc<Status>,
      tasks: Tasks,
@@ -1600,7 +1736,42 @@ index 00e04371fd214005a076fbac08887214042cfa32..51b07d697e1afbacd5fc14670021c8fb
      credential: Option<(String, String)>,
      system_proxy: Option<SocketAddr>,
  }
-@@ -92,7 +92,7 @@ impl ListenerSet {
+ 
+ impl ListenerSet {
++    pub(super) async fn reserve(&self, applied: &Applied) -> Result<ReservedPorts, Failure> {
++        if let Some(fault) = applied.inbounds.unbuilt.iter().next() {
++            return Err(Failure::InvalidArguments(format!("inbound: {fault:?}")));
++        }
++        let spec = listen_spec(&applied.general);
++        let mut named = applied.inbounds.listeners.clone();
++        if let Some(addr) = self.system_proxy {
++            named.push(NamedListener::system_proxy(addr, spec.mixed_port.unwrap_or(0)));
++        }
++        self.open.reserve_reload(&spec, named).await
++            .map_err(|err| Failure::InvalidArguments(format!("listener: {err}")))
++    }
++
+     pub(super) fn new(platform: Arc<dyn Platform>, status: Arc<Status>, tasks: Tasks) -> Self {
+         Self {
+             status,
+@@ -52,6 +68,7 @@ impl ListenerSet {
+         tls: Option<Arc<dyn TlsDialer>>,
+         handler: Arc<dyn FlowHandler>,
+         serving: Tasks,
++        reserved: ReservedPorts,
+     ) {
+         let spec = ListenSpec {
+             host_credential: self.credential.clone(),
+@@ -63,7 +80,7 @@ impl ListenerSet {
+         named.extend(entry.map(|addr| NamedListener::system_proxy(addr, mixed_port)));
+         let errors = self
+             .open
+-            .reconcile_with(&spec, named, handler, tls, serving)
++            .reconcile_reserved(&spec, named, handler, tls, serving, reserved)
+             .await;
+         for error in &errors {
+             tracing::error!("{error}");
+@@ -92,7 +109,7 @@ impl ListenerSet {
  pub(crate) struct DnsListen {
      status: Arc<Status>,
      tasks: Tasks,
@@ -1608,6 +1779,63 @@ index 00e04371fd214005a076fbac08887214042cfa32..51b07d697e1afbacd5fc14670021c8fb
 +    pub(super) endpoint: Endpoint,
      server: Option<DnsServer>,
  }
+ 
+@@ -106,7 +123,18 @@ impl DnsListen {
+         }
+     }
+ 
+-    pub(super) async fn sync(&mut self, address: &str, mark: u32, runtime: &Arc<Runtime>) {
++    pub(super) fn reserve(&self, applied: &Applied) -> Result<Option<ReservedDns>, Failure> {
++        let (address, mark) = (&applied.dns_listen, applied.dns_listen_mark);
++        if address.is_empty() || self.server.as_ref().is_some_and(|server| {
++            server.address() == address.as_str() && server.mark() == mark
++        }) {
++            return Ok(None);
++        }
++        DnsServer::reserve(address, mark, &self.tasks).map(Some)
++            .map_err(|err| Failure::InvalidArguments(format!("dns.listen {address}: {err}")))
++    }
++
++    pub(super) async fn sync(&mut self, address: &str, mark: u32, runtime: &Arc<Runtime>, held: Option<ReservedDns>) {
+         if let Some(running) = &self.server
+             && running.address() == address
+             && running.mark() == mark
+@@ -119,7 +147,11 @@ impl DnsListen {
+             return;
+         }
+         let endpoint = self.endpoint.clone();
+-        match DnsServer::start(address, mark, runtime.clone(), &self.tasks, endpoint) {
++        let result = match held {
++            Some(bound) => Ok(DnsServer::activate(address, mark, runtime.clone(), &self.tasks, endpoint, bound)),
++            None => DnsServer::start(address, mark, runtime.clone(), &self.tasks, endpoint),
++        };
++        match result {
+             Ok(started) => {
+                 tracing::info!("DNS server listening at: {address}");
+                 self.server = Some(started);
+diff --git a/crates/engine/src/engine/reconcile.rs b/crates/engine/src/engine/reconcile.rs
+index 36d45293b5afa650671bfda022db986a2071033e..21666e0decc3c75e63f8ab6d0345f21b12ac9e2f 100644
+--- a/crates/engine/src/engine/reconcile.rs
++++ b/crates/engine/src/engine/reconcile.rs
+@@ -56,6 +56,10 @@ impl Engine {
+     }
+ 
+     pub(super) async fn hand_over_listeners(&self, listeners: &mut ListenerSet, applied: &Applied) {
++        self.hand_over_reserved(listeners, applied, Default::default()).await;
++    }
++
++    pub(super) async fn hand_over_reserved(&self, listeners: &mut ListenerSet, applied: &Applied, held: concord_inbound::ReservedPorts) {
+         if !self.is_running() {
+             return;
+         }
+@@ -63,7 +67,7 @@ impl Engine {
+         let handler = Arc::new(self.env.tunnel.clone());
+         let (tls, serving) = (applied.inbound_tls.clone(), self.env.proxy_tasks.tasks());
+         listeners
+-            .hand_over(spec, &applied.inbounds, tls, handler, serving)
++            .hand_over(spec, &applied.inbounds, tls, handler, serving, held)
+             .await;
+     }
  
 diff --git a/crates/engine/src/engine/setup.rs b/crates/engine/src/engine/setup.rs
 index f3ade74a1460293dc55098ff51252061ef333c3f..ae30ff2a866d14b0780b6d0dded5f591df5cd0a9 100644
@@ -1672,17 +1900,63 @@ index c05917de9260f8457908f2318ef8ac3a1e986fdd..77f96f9d1a5a3a9eb37fe9d6d9004ee9
          &self,
          options: &TunOptions,
 diff --git a/crates/engine/src/engine/update.rs b/crates/engine/src/engine/update.rs
-index 586ff122a3d92af98438bf11749db0854ba97046..cca39545a8afbccb7781143b8423b7deba15d38e 100644
+index 586ff122a3d92af98438bf11749db0854ba97046..ef24aa81d95c479d0fd54ff7af9bac14665f4d91 100644
 --- a/crates/engine/src/engine/update.rs
 +++ b/crates/engine/src/engine/update.rs
-@@ -167,6 +167,7 @@ impl Engine {
+@@ -167,6 +167,23 @@ impl Engine {
          let applied = state.applied.as_ref();
          let mut next = applied.expect("checked before hand-over").clone();
          request.general.assign(&mut next.general, &mut next.tun);
-+        self.check_openwrt_tun(applied, &next)?;
++        let reservation = async {
++            self.check_openwrt_tun(applied, &next)?;
++            if self.is_running() && std::env::var_os("NIKKIC_CONTROLLER_CONFIG").is_some() {
++                state.listeners.reserve(&next).await
++            } else {
++                Ok(Default::default())
++            }
++        }.await;
++        let ports = match reservation {
++            Ok(ports) => ports,
++            Err(failure) => {
++                if let Some(notify) = on_committed {
++                    notify(Outcome::Failed(&failure));
++                }
++                return Err(failure);
++            }
++        };
          let system_proxy = state.listeners.system_proxy();
          let saved = self.save_update(&mut next, &request, system_proxy).await;
          if let Err(failure) = saved {
+@@ -176,7 +193,7 @@ impl Engine {
+             return Err(failure);
+         }
+         Ok(self
+-            .install_update(state, origin, next, request, on_committed)
++            .install_update(state, origin, next, request, on_committed, ports)
+             .await)
+     }
+ 
+@@ -187,6 +204,7 @@ impl Engine {
+         mut next: Applied,
+         request: UpdateRequest,
+         on_committed: Option<super::OnCommitted>,
++        ports: concord_inbound::ReservedPorts,
+     ) -> u64 {
+         let old = state.applied.as_ref().expect("checked before hand-over");
+         let before = self.settings(old);
+@@ -216,8 +234,10 @@ impl Engine {
+             Some(options) => self.patch_options(options, &next),
+             None => self.sync_watchdog(&next),
+         }
+-        self.reconcile_listeners(&mut state.listeners, &mut state.tun, &next)
+-            .await;
++        self.hand_over_reserved(&mut state.listeners, &next, ports).await;
++        if self.is_running() {
++            self.reconcile_tun(&mut state.tun, &next).await;
++        }
+         // The fault is the service's to report; what was asked for stays saved.
+         let tun_on = request.general.tun.as_ref().is_some_and(|tun| tun.enable);
+         if tun_on && self.tun_fault().is_some() {
 diff --git a/crates/engine/src/engine/views.rs b/crates/engine/src/engine/views.rs
 index 9bf4f448c7b9b45c9bb689580790a11859a71366..c6a30d9d55576b1b5b55447b44b6f65b765097f3 100644
 --- a/crates/engine/src/engine/views.rs
@@ -1802,7 +2076,7 @@ index df27be25f3857a7aa22a272a10e6b0a114b579fa..52e6c44249da669e84ce0ad23813586d
  pub struct MemoryStats {
      pub rss: u64,
 diff --git a/crates/inbound/src/lib.rs b/crates/inbound/src/lib.rs
-index 70d1811f0c246eaf7811d3b12b574a9b1db3f2f8..47541ec4fe718029ef8520005904320dbf278165 100644
+index 70d1811f0c246eaf7811d3b12b574a9b1db3f2f8..f5e09d0bdff8e32bb340a362d3b3a2ef740b3aca 100644
 --- a/crates/inbound/src/lib.rs
 +++ b/crates/inbound/src/lib.rs
 @@ -23,7 +23,7 @@ use std::io;
@@ -1810,24 +2084,36 @@ index 70d1811f0c246eaf7811d3b12b574a9b1db3f2f8..47541ec4fe718029ef8520005904320d
  pub use ctx::{TlsDialer, TlsFuture};
  pub use listener::{HeldPort, ListenerId, NamedListener, ProxyAuth, Service, held_ports};
 -pub use listeners::{Bound, Listeners};
-+pub use listeners::{Bound, InterceptListener, Listeners};
++pub use listeners::{Bound, InterceptListener, Listeners, ReservedPorts};
  pub use spec::{ListenSpec, parse_credential};
  pub use transparent::{PlatformTransparent, TproxyDatagram, Transparent};
  
 diff --git a/crates/inbound/src/listeners.rs b/crates/inbound/src/listeners.rs
-index 367f72c35d52a92f840ba47d21d7987899daeea1..60165196e77a4c0be7a035b5ab695d0a55097b5f 100644
+index 367f72c35d52a92f840ba47d21d7987899daeea1..3428a0f559262700293ee8ad1380891b80b13f3e 100644
 --- a/crates/inbound/src/listeners.rs
 +++ b/crates/inbound/src/listeners.rs
-@@ -42,6 +42,8 @@ struct PortKey {
+@@ -41,7 +41,20 @@ struct PortKey {
+     speaks: Speaks,
  }
  
++struct BoundSockets {
++    local: SocketAddr,
++    tcp: Option<tokio::net::TcpListener>,
++    udp: Option<UdpSocket>,
++    transparent_udp: Option<UdpSocket>,
++}
++
++/// Held until commit. Dropping a rejected candidate closes only its new sockets.
++#[derive(Default)]
++pub struct ReservedPorts(Vec<(ListenerId, PortKey, BoundSockets)>);
++
  struct Port {
 +    dual_stack: bool,
 +    transparent_udp_task: Option<usize>,
      key: PortKey,
      local: SocketAddr,
      slot: Arc<Slot>,
-@@ -159,7 +161,54 @@ pub struct Listeners {
+@@ -159,7 +172,54 @@ pub struct Listeners {
      running: Arc<Mutex<HashMap<ListenerId, Vec<Port>>>>,
  }
  
@@ -1882,10 +2168,143 @@ index 367f72c35d52a92f840ba47d21d7987899daeea1..60165196e77a4c0be7a035b5ab695d0a
      pub fn new(platform: Arc<dyn Platform>, transparent: Arc<dyn Transparent>) -> Self {
          let ceiling = concord_platform::fd_pressure_ceiling().unwrap_or(u64::MAX);
          Listeners {
-@@ -437,6 +486,13 @@ impl ListenerRuntime {
-                     .ok()
-             });
+@@ -204,6 +264,51 @@ impl Listeners {
+         handler: Arc<dyn FlowHandler>,
+         tls: Option<Arc<dyn TlsDialer>>,
+         tasks: Tasks,
++    ) -> Vec<ListenError> {
++        self.reconcile_reserved(spec, named, handler, tls, tasks, ReservedPorts::default()).await
++    }
++
++    pub async fn reserve_reload(
++        &self,
++        spec: &ListenSpec,
++        named: Vec<NamedListener>,
++    ) -> io::Result<ReservedPorts> {
++        let mut errors = Vec::new();
++        let wants = collect_wants(spec, named, &mut errors);
++        if let Some(err) = errors.first() {
++            return Err(io::Error::other(err.to_string()));
++        }
++        let running = self.running.lock().await;
++        let mut held = ReservedPorts::default();
++        for want in wants {
++            for bind in &want.binds {
++                let key = PortKey {
++                    bind: *bind,
++                    sockets: want.service.sockets(),
++                    speaks: want.service.speaks(),
++                };
++                if running.get(&want.id).is_some_and(|ports| ports.iter().any(|port| {
++                    port.key == key && !port.handles.iter().any(JoinHandle::is_finished)
++                })) {
++                    continue;
++                }
++                let sockets = self.runtime.bind_sockets(&want, key, true)
++                    .map_err(|err| io::Error::new(err.kind(),
++                        format!("{} {}: {err}", want.label, describe(bind))))?;
++                held.0.push((want.id.clone(), key, sockets));
++            }
++        }
++        Ok(held)
++    }
++
++    pub async fn reconcile_reserved(
++        &self,
++        spec: &ListenSpec,
++        named: Vec<NamedListener>,
++        handler: Arc<dyn FlowHandler>,
++        tls: Option<Arc<dyn TlsDialer>>,
++        tasks: Tasks,
++        reserved: ReservedPorts,
+     ) -> Vec<ListenError> {
+         let snapshot = Arc::new(Snapshot {
+             handler,
+@@ -218,7 +323,7 @@ impl Listeners {
+         owner
+             .spawn_to_end_join(async move {
+                 runtime
+-                    .reconcile(&mut running, wants, snapshot, &tasks, errors)
++                    .reconcile(&mut running, wants, snapshot, &tasks, errors, reserved)
+                     .await
+             })
+             .await
+@@ -304,6 +409,7 @@ impl ListenerRuntime {
+         snapshot: Arc<Snapshot>,
+         tasks: &Tasks,
+         mut errors: Vec<ListenError>,
++        mut reserved: ReservedPorts,
+     ) -> Vec<ListenError> {
+         let mut old = std::mem::take(running);
+         let mut kept = Vec::new();
+@@ -355,7 +461,10 @@ impl ListenerRuntime {
+         drain_stops(rebinds).await;
  
+         for (want, key) in pending {
+-            match self.start(&want, key, tasks, &snapshot) {
++            let held = reserved.0.iter()
++                .position(|(id, k, _)| id == &want.id && *k == key)
++                .map(|at| reserved.0.swap_remove(at).2);
++            match self.start(&want, key, tasks, &snapshot, held) {
+                 Ok(port) => {
+                     tracing::info!("{} proxy listening at: {}", want.label, port.local);
+                     running.entry(want.id.clone()).or_default().push(port);
+@@ -407,13 +516,7 @@ impl ListenerRuntime {
+         })
+     }
+ 
+-    fn start(
+-        &self,
+-        want: &Want,
+-        key: PortKey,
+-        tasks: &Tasks,
+-        snapshot: &Arc<Snapshot>,
+-    ) -> io::Result<Port> {
++    fn bind_sockets(&self, want: &Want, key: PortKey, strict: bool) -> io::Result<BoundSockets> {
+         let PortKey { bind, sockets, .. } = key;
+         let tcp = match sockets.tcp {
+             Tcp::None => None,
+@@ -427,16 +530,41 @@ impl ListenerRuntime {
+             _ => None,
+         };
+         let local = bound_addr(tcp_local, udp.as_ref())?;
+-        let transparent_udp = (sockets.udp == Udp::Transparent)
+-            .then(|| bind_udp(local, Some(self.transparent.as_ref()), bind.mark))
+-            .and_then(|bound| {
+-                // The port serves TCP whatever its UDP does, as mihomo's `redir-port` and
+-                // `tproxy-port` (`listener/listener.go:238-241,435-438`).
+-                bound
+-                    .inspect_err(|err| tracing::warn!("{} UDP listener failed: {err}", want.label))
+-                    .ok()
+-            });
++        let transparent_udp = if sockets.udp == Udp::Transparent {
++            match bind_udp(local, Some(self.transparent.as_ref()), bind.mark) {
++                Ok(socket) => Some(socket),
++                Err(err) if strict => return Err(err),
++                Err(err) => {
++                    tracing::warn!("{} UDP listener failed: {err}", want.label);
++                    None
++                }
++            }
++        } else {
++            None
++        };
++        Ok(BoundSockets { local, tcp, udp, transparent_udp })
++    }
+ 
++    fn start(
++        &self,
++        want: &Want,
++        key: PortKey,
++        tasks: &Tasks,
++        snapshot: &Arc<Snapshot>,
++        held: Option<BoundSockets>,
++    ) -> io::Result<Port> {
++        let bind = key.bind;
++        let BoundSockets { local, tcp, udp, transparent_udp } = match held {
++            Some(bound) => bound,
++            None => self.bind_sockets(want, key, false)?,
++        };
 +        let dual_stack = local.is_ipv6()
 +            && local.ip().is_unspecified()
 +            && tcp.as_ref().is_some_and(|listener| {
@@ -1896,7 +2315,7 @@ index 367f72c35d52a92f840ba47d21d7987899daeea1..60165196e77a4c0be7a035b5ab695d0a
          let live = self.live(want, bind.mark, tasks, snapshot);
          let cancel = tasks.child_token();
          let slot = Arc::new(Slot::new(live.clone(), cancel.clone()));
-@@ -464,6 +520,7 @@ impl ListenerRuntime {
+@@ -464,6 +592,7 @@ impl ListenerRuntime {
              handles.push(exit().spawn(tasks, run));
              released
          });
@@ -1904,7 +2323,7 @@ index 367f72c35d52a92f840ba47d21d7987899daeea1..60165196e77a4c0be7a035b5ab695d0a
          if let Some(socket) = transparent_udp {
              let run = crate::tproxy_udp::run(
                  slot.clone(),
-@@ -508,6 +565,8 @@ impl ListenerRuntime {
+@@ -508,6 +637,8 @@ impl ListenerRuntime {
              }));
          }
          Ok(Port {
@@ -1913,7 +2332,7 @@ index 367f72c35d52a92f840ba47d21d7987899daeea1..60165196e77a4c0be7a035b5ab695d0a
              key,
              local,
              slot,
-@@ -955,6 +1014,8 @@ mod tests {
+@@ -955,6 +1086,8 @@ mod tests {
              .unwrap();
          // The cancelled service is gone. Only the external holder has the descriptor.
          let port = Port {
