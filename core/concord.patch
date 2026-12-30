@@ -1,8 +1,8 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 79e217c48e178773df2faa833cda616d6cbd215b..ced18a638ef27c3c1134f5a30bb6c6435a5bdb9a 100644
+index 6f7c5e9fb538f2a3f77f739a25fa1367f193c627..7e0e5b8fb28231a79e7c61a24babef2ccaaa1952 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -6105,8 +6105,6 @@ dependencies = [
+@@ -6265,8 +6265,6 @@ dependencies = [
  [[package]]
  name = "ssh-key"
  version = "0.7.0-rc.11"
@@ -12,26 +12,26 @@ index 79e217c48e178773df2faa833cda616d6cbd215b..ced18a638ef27c3c1134f5a30bb6c643
   "argon2",
   "bcrypt-pbkdf",
 diff --git a/Cargo.toml b/Cargo.toml
-index 6e23a3f9d13bdf7257853a56b651cf5aecaa80b0..c8005202f7ef2ee22b6ec3ae11c0d094732ed67f 100644
+index 1bfe5474799c2c140a8f3b08429eb8863565bf43..3081b72578d207fdac339f5a19101761ee557e0b 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -39,7 +39,7 @@ members = [
      "tools/bench",
      "xtask",
  ]
--exclude = ["vendor/boring", "vendor/cpufeatures", "vendor/easytier-proto", "vendor/gotatun", "vendor/h3", "vendor/h3-quinn", "vendor/h2", "vendor/mio", "vendor/quinn", "vendor/quinn-proto", "vendor/rustls", "vendor/shadowsocks", "vendor/tokio", "vendor/tun-rs"]
-+exclude = ["vendor/boring", "vendor/cpufeatures", "vendor/easytier-proto", "vendor/gotatun", "vendor/h3", "vendor/h3-quinn", "vendor/h2", "vendor/mio", "vendor/quinn", "vendor/quinn-proto", "vendor/rustls", "vendor/shadowsocks", "vendor/ssh-key", "vendor/tokio", "vendor/tun-rs"]
+-exclude = ["vendor/boring", "vendor/cpufeatures", "vendor/easytier-proto", "vendor/gotatun", "vendor/h3", "vendor/h3-quinn", "vendor/h2", "vendor/mio", "vendor/quinn", "vendor/quinn-proto", "vendor/quinn-udp", "vendor/rustls", "vendor/shadowsocks", "vendor/tokio", "vendor/ts_tunnel", "vendor/tun-rs"]
++exclude = ["vendor/boring", "vendor/cpufeatures", "vendor/easytier-proto", "vendor/gotatun", "vendor/h3", "vendor/h3-quinn", "vendor/h2", "vendor/mio", "vendor/quinn", "vendor/quinn-proto", "vendor/quinn-udp", "vendor/rustls", "vendor/shadowsocks", "vendor/ssh-key", "vendor/tokio", "vendor/ts_tunnel", "vendor/tun-rs"]
  
  [workspace.package]
  version = "0.1.1"
-@@ -354,6 +354,7 @@ tun-rs = { path = "vendor/tun-rs" }
- quinn = { path = "vendor/quinn" }
+@@ -368,6 +368,7 @@ quinn = { path = "vendor/quinn" }
  quinn-proto = { path = "vendor/quinn-proto" }
+ quinn-udp = { path = "vendor/quinn-udp" }
  shadowsocks = { path = "vendor/shadowsocks" }
 +ssh-key = { path = "vendor/ssh-key" }
  mio = { path = "vendor/mio" }
  tokio = { path = "vendor/tokio" }
- 
+ ts_tunnel = { path = "vendor/ts_tunnel" }
 diff --git a/bins/desktop/src/check.rs b/bins/desktop/src/check.rs
 index 3b7b54681a4977f1660734da1f541990de4a3dee..9b917a1fbee079a1afbea59dc32f52e047a75c4e 100644
 --- a/bins/desktop/src/check.rs
@@ -102,7 +102,7 @@ index 3b7b54681a4977f1660734da1f541990de4a3dee..9b917a1fbee079a1afbea59dc32f52e0
                  document: false,
              })
 diff --git a/crates/common/src/outbound.rs b/crates/common/src/outbound.rs
-index 7ef0f1d211a762de81d00c73cf6c93dc29955498..2447301f244b66f8662b7f2356405e36ea62c411 100644
+index 30ee9dbd56b457a6e069ad4d3af6b64fa524d4ca..59c58c989309e8355fb077674efea83d0ddc571d 100644
 --- a/crates/common/src/outbound.rs
 +++ b/crates/common/src/outbound.rs
 @@ -374,6 +374,7 @@ pub struct DialEnv {
@@ -114,7 +114,7 @@ index 7ef0f1d211a762de81d00c73cf6c93dc29955498..2447301f244b66f8662b7f2356405e36
      /// The network the device joined, when this config can carry what the network holds.
      pub mesh: Option<Arc<dyn crate::mesh::MeshClaims>>,
 diff --git a/crates/config/src/general.rs b/crates/config/src/general.rs
-index dec30c5b9b1d798bf23d37198a16d88f003ea856..90d1d6f0079d583134ec4aee0bc7c6095a66613f 100644
+index 80a066423de8316f3991ed1bb6265a3362253215..e6c3106466d58389aca1d1939fda5855d05a66a5 100644
 --- a/crates/config/src/general.rs
 +++ b/crates/config/src/general.rs
 @@ -96,6 +96,7 @@ pub struct General {
@@ -133,7 +133,7 @@ index dec30c5b9b1d798bf23d37198a16d88f003ea856..90d1d6f0079d583134ec4aee0bc7c609
              unified_delay: false,
              find_process_mode: FindProcessMode::Strict,
              interface_name: String::new(),
-@@ -226,6 +228,7 @@ impl General {
+@@ -222,6 +224,7 @@ impl General {
          }
          general.ipv6 = f.opt_bool("ipv6")?.unwrap_or(true);
          general.tcp_concurrent = f.boolean("tcp-concurrent")?;
@@ -142,7 +142,7 @@ index dec30c5b9b1d798bf23d37198a16d88f003ea856..90d1d6f0079d583134ec4aee0bc7c609
          general.interface_name = f.string("interface-name")?;
          general.routing_mark = f.mark("routing-mark")?;
 diff --git a/crates/config/src/keys.rs b/crates/config/src/keys.rs
-index 9716870a86e48b54dc78ab46d75da45de7a3df9f..620b1353e3bee968fbeb00c861e602558fd50916 100644
+index 95e3a64053c6fc0fd8979578bb7fe28983ba742b..0d06cda96a864f68429c04e783e937ca9547627d 100644
 --- a/crates/config/src/keys.rs
 +++ b/crates/config/src/keys.rs
 @@ -40,9 +40,8 @@ const fn tiers(
@@ -174,7 +174,7 @@ index 9716870a86e48b54dc78ab46d75da45de7a3df9f..620b1353e3bee968fbeb00c861e60255
      "clash-for-android",
      "inbound-tfo",
 diff --git a/crates/config/src/raw.rs b/crates/config/src/raw.rs
-index ce54f1ea33ea8aaf4220c0aae78b3e13a6eb6849..67423493055e2dc8fe0f4273b3da8e56be1213a9 100644
+index cef358c665582228f8fc10f0067afeee870b3f44..e835f60a599d605ced5053aedb23334c93b9383f 100644
 --- a/crates/config/src/raw.rs
 +++ b/crates/config/src/raw.rs
 @@ -219,6 +219,9 @@ fn unsupported(section: &str, key: &str) -> Notice {
@@ -187,7 +187,7 @@ index ce54f1ea33ea8aaf4220c0aae78b3e13a6eb6849..67423493055e2dc8fe0f4273b3da8e56
          _ => IGNORED,
      };
      Notice::ignored_key(Kind::Info("unsupported_key"), path, text)
-@@ -370,10 +373,16 @@ impl RawConfig {
+@@ -342,10 +345,16 @@ impl RawConfig {
                          scalars.insert(key, value);
                      }
                      Some(Tier::T2) => {
@@ -206,7 +206,7 @@ index ce54f1ea33ea8aaf4220c0aae78b3e13a6eb6849..67423493055e2dc8fe0f4273b3da8e56
                      }
                      None => {
                          raw.report.info("unknown_key", other, "unknown key");
-@@ -637,6 +646,24 @@ mod tests {
+@@ -594,6 +603,24 @@ mod tests {
          assert_eq!(loaded_warnings(set).len(), 2);
      }
  
@@ -232,10 +232,10 @@ index ce54f1ea33ea8aaf4220c0aae78b3e13a6eb6849..67423493055e2dc8fe0f4273b3da8e56
      fn the_removed_global_fingerprint_points_at_the_nodes() {
          let raw = parse_raw_str("global-client-fingerprint: chrome\n").unwrap();
 diff --git a/crates/dns/src/fakeip.rs b/crates/dns/src/fakeip.rs
-index 28eb980060a0f6ec3498da64bc134144c1de10be..4a870dfdafc59bd62cfde8f0c106bcad344cd567 100644
+index 067727bf7e3cd352f006567ae073643d665d557f..c99c7c8653624af31ea1a580bee092b4feb919f3 100644
 --- a/crates/dns/src/fakeip.rs
 +++ b/crates/dns/src/fakeip.rs
-@@ -113,6 +113,13 @@ impl FakeIpPool {
+@@ -105,6 +105,13 @@ impl FakeIpPool {
          self.network
      }
  
@@ -250,10 +250,10 @@ index 28eb980060a0f6ec3498da64bc134144c1de10be..4a870dfdafc59bd62cfde8f0c106bcad
          let host = ascii_lowercase(host);
          let mut state = lock(&self.state);
 diff --git a/crates/engine/src/apply/env.rs b/crates/engine/src/apply/env.rs
-index 1042d1b137ee89b8209b526eb5c91559e70ca9b7..34ab45609efdc194fb2cac8db7d8caaf154fe3e3 100644
+index 78066d601b5d975a1237266910c8085f01a1629e..4861a7e508a8e8c951fbe0c13f3d12fc540ddfd7 100644
 --- a/crates/engine/src/apply/env.rs
 +++ b/crates/engine/src/apply/env.rs
-@@ -100,6 +100,7 @@ pub(super) fn tailscale_spec(
+@@ -101,6 +101,7 @@ pub(super) fn tailscale_spec(
          events: env.events.clone(),
          sock_opts: opts.clone(),
          tcp_concurrent: profile.general.tcp_concurrent,
@@ -261,7 +261,7 @@ index 1042d1b137ee89b8209b526eb5c91559e70ca9b7..34ab45609efdc194fb2cac8db7d8caaf
          ipv6: profile.general.ipv6,
          mesh: None,
      };
-@@ -119,6 +120,7 @@ pub(super) fn dial_env(
+@@ -125,6 +126,7 @@ pub(super) fn dial_env(
      let opts = opts.clone();
      let mesh = globals.mesh.clone();
      let (tcp_concurrent, ipv6) = (profile.general.tcp_concurrent, profile.general.ipv6);
@@ -269,7 +269,7 @@ index 1042d1b137ee89b8209b526eb5c91559e70ca9b7..34ab45609efdc194fb2cac8db7d8caaf
      Arc::new(move |nodes: Arc<dyn NodeDialer>| DialEnv {
          sockets: sockets.clone(),
          resolver: resolver.clone(),
-@@ -126,6 +128,7 @@ pub(super) fn dial_env(
+@@ -132,6 +134,7 @@ pub(super) fn dial_env(
          events: events.clone(),
          sock_opts: opts.clone(),
          tcp_concurrent,
@@ -278,10 +278,10 @@ index 1042d1b137ee89b8209b526eb5c91559e70ca9b7..34ab45609efdc194fb2cac8db7d8caaf
          mesh: mesh.clone(),
      })
 diff --git a/crates/engine/src/engine/lifecycle.rs b/crates/engine/src/engine/lifecycle.rs
-index 77b7c49f7286fc8fa80aa59864bc911eb15bdae8..7bab8644a7a0af3c8ef8327b1a39d3fbc707ce46 100644
+index 64868573091bf119cd5d078aed44175a9c00efd9..e9707879403978bf74ed8059955d801df1a8cf00 100644
 --- a/crates/engine/src/engine/lifecycle.rs
 +++ b/crates/engine/src/engine/lifecycle.rs
-@@ -143,6 +143,9 @@ impl Engine {
+@@ -150,6 +150,9 @@ impl Engine {
          // Rebound to drop before the lock does: an unfinished teardown is owed before an init
          // can take the config.
          let teardown = teardown;
@@ -292,7 +292,7 @@ index 77b7c49f7286fc8fa80aa59864bc911eb15bdae8..7bab8644a7a0af3c8ef8327b1a39d3fb
          self.env.mesh.halt();
          self.set_running(false);
 diff --git a/crates/engine/src/fake_ip_store.rs b/crates/engine/src/fake_ip_store.rs
-index 92549799208038fb3ce01c0105a93d80ccfcc780..7454a3a19a78ac9393204c230f379727e9573d91 100644
+index 6932d60eaed761d76490bae787aa576b04fc1a79..00d543a489afee4537011c4e611922645e4103c6 100644
 --- a/crates/engine/src/fake_ip_store.rs
 +++ b/crates/engine/src/fake_ip_store.rs
 @@ -99,6 +99,22 @@ impl FakeIpStore {
@@ -319,19 +319,19 @@ index 92549799208038fb3ce01c0105a93d80ccfcc780..7454a3a19a78ac9393204c230f379727
          #[cfg(test)]
          let _held = self.held.blocking_lock();
 diff --git a/crates/engine/src/ntp.rs b/crates/engine/src/ntp.rs
-index bd5eed30292896422318ff53b5554fbe70a60457..f48affff8021caf52c1645e5c5b0ddb579de64af 100644
+index 08d8eb19fee73cc14bfa6c13c765e186cf41275d..58131ce8f0067e0b85ba88ab7f44e3f6ee1ca2f4 100644
 --- a/crates/engine/src/ntp.rs
 +++ b/crates/engine/src/ntp.rs
-@@ -373,6 +373,7 @@ mod tests {
+@@ -377,6 +377,7 @@ mod tests {
              events: Arc::new(NullSink),
              sock_opts: SockOpts::default(),
              tcp_concurrent: false,
 +            proxy_tcp_ipv6_prefer: false,
              ipv6: true,
              mesh: None,
-         })
+         });
 diff --git a/crates/engine/src/ops.rs b/crates/engine/src/ops.rs
-index 3508c5d95c2e577f022dd2951300544c4aca794a..098365b8ec55a76c973974d1bb877ca4eadc5f77 100644
+index f97fbbf6d1f3eddb5230f30e421a835949815d1a..0187fe4fccd886d452ea0a622cd2a1149328ce78 100644
 --- a/crates/engine/src/ops.rs
 +++ b/crates/engine/src/ops.rs
 @@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
@@ -340,9 +340,9 @@ index 3508c5d95c2e577f022dd2951300544c4aca794a..098365b8ec55a76c973974d1bb877ca4
  use concord_config::mitm::module::ModuleLimit;
 +use concord_config::provider::{ProxySource, RuleSource};
  use concord_config::proxy::ProxyParse;
- use concord_config::{
-     Capabilities, Map, Platform, crypt, filter, parse_proxy, parse_raw, share_link,
-@@ -177,6 +178,31 @@ async fn checked(
+ use concord_config::{Capabilities, Map, Platform, filter, parse_proxy, parse_raw, share_link};
+ use concord_platform::{CallerScope, HomeDir};
+@@ -174,6 +175,31 @@ async fn checked(
      on_parse_stack(move || {
          let bytes = read_yaml(&scope, &path)?;
          let (profile, _) = apply::load(parse_raw(&bytes)?, &context)?;
@@ -374,82 +374,11 @@ index 3508c5d95c2e577f022dd2951300544c4aca794a..098365b8ec55a76c973974d1bb877ca4
          Ok((crate::views::warning_views(&profile), bytes))
      })
      .await?
-diff --git a/crates/group/src/first_write.rs b/crates/group/src/first_write.rs
-index c18fd0fbbbd1f93c8164db5affa337fa04ff4e8a..5c360e032955a2664ad977662378ad949ee0aa1b 100644
---- a/crates/group/src/first_write.rs
-+++ b/crates/group/src/first_write.rs
-@@ -3,7 +3,7 @@ use std::pin::Pin;
- use std::task::{Context, Poll};
- 
- use concord_common::stream_buffer::StreamBuffer;
--use concord_common::{BoxRead, BoxWrite, Stream};
-+use concord_common::{BoxRead, BoxStream, BoxWrite, OwnedTcp, Stream};
- use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
- 
- type Report = Box<dyn FnOnce(Result<(), &io::Error>) + Send>;
-@@ -76,10 +76,25 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for FirstWrite<S> {
- 
- impl<S: Stream> Stream for FirstWrite<S> {
-     concord_common::stream_policy!(inner;
--        forward: read_requirements, write_requirements, poll_read_buffer, tcp, peer_addr,
-+        forward: read_requirements, write_requirements, poll_read_buffer, peer_addr,
-             needs_handshake, direct;
--        own: into_split, poll_write_buffer;
--        default: into_tcp);
-+        own: into_split, poll_write_buffer, tcp, into_tcp);
-+
-+    fn tcp(&self) -> Option<&tokio::net::TcpStream> {
-+        if self.report.is_none() {
-+            self.inner.tcp()
-+        } else {
-+            None
-+        }
-+    }
-+
-+    fn into_tcp(self: Box<Self>) -> Result<OwnedTcp, BoxStream> {
-+        if self.report.is_none() {
-+            Box::new(self.inner).into_tcp()
-+        } else {
-+            Err(self)
-+        }
-+    }
- 
-     fn poll_write_buffer(
-         &mut self,
-@@ -340,4 +355,28 @@ mod tests {
-         far.shutdown().await.unwrap();
-         assert_eq!(reader.await.unwrap(), b"down");
-     }
-+
-+    #[tokio::test]
-+    async fn tcp_and_into_tcp_unlock_after_first_write() {
-+        let (near, mut far) = concord_test_support::tcp_pair().await;
-+        let seen = Arc::new(Mutex::new(Vec::new()));
-+        let sink = seen.clone();
-+        let mut stream: concord_common::BoxStream = Box::new(FirstWrite::new(
-+            concord_common::OwnedTcp::from(near),
-+            Box::new(move |result| lock(&sink).push(result.is_ok())),
-+        ));
-+        assert!(stream.tcp().is_none());
-+        stream = stream.into_tcp().err().unwrap();
-+
-+        stream.write_all(b"hi").await.unwrap();
-+        assert_eq!(*lock(&seen), [true]);
-+        assert!(stream.tcp().is_some());
-+
-+        let mut recovered = stream.into_tcp().ok().unwrap();
-+        recovered.write_all(b"!").await.unwrap();
-+        recovered.shutdown().await.unwrap();
-+        let mut got = Vec::new();
-+        far.read_to_end(&mut got).await.unwrap();
-+        assert_eq!(got, b"hi!");
-+    }
- }
 diff --git a/crates/group/src/tests/mod.rs b/crates/group/src/tests/mod.rs
-index 7975b6ba59e3bccd495a7aa2a63934eb442d4256..8dfbbfc0485b3b917dd2d951e3c7bd3bb53e1573 100644
+index 5c7a981ef24b3f2f4a6c0f3771808aa776093ede..2d4c2818986ca32f011855736d129702f0282587 100644
 --- a/crates/group/src/tests/mod.rs
 +++ b/crates/group/src/tests/mod.rs
-@@ -638,6 +638,7 @@ impl Rig {
+@@ -673,6 +673,7 @@ impl Rig {
                  events: env_events.clone(),
                  sock_opts: SockOpts::default(),
                  tcp_concurrent: false,
@@ -458,10 +387,10 @@ index 7975b6ba59e3bccd495a7aa2a63934eb442d4256..8dfbbfc0485b3b917dd2d951e3c7bd3b
                  mesh: None,
              }),
 diff --git a/crates/mesh/src/testing.rs b/crates/mesh/src/testing.rs
-index 65528aaf884aa0c743b8a50b75e386ee6a642638..e9911ce46f04336efe7d5f892d2e88f2a8f9040a 100644
+index 54a672ccfe90ca5366ddd07d80100891671cded4..998741eeb00162af74fd0e15d1ab743d5bdaa9ab 100644
 --- a/crates/mesh/src/testing.rs
 +++ b/crates/mesh/src/testing.rs
-@@ -134,6 +134,7 @@ pub(crate) fn test_env() -> DialEnv {
+@@ -158,6 +158,7 @@ pub(crate) fn test_env() -> DialEnv {
          events: Arc::new(QuietEvents),
          sock_opts: SockOpts::default(),
          tcp_concurrent: false,
@@ -470,13 +399,13 @@ index 65528aaf884aa0c743b8a50b75e386ee6a642638..e9911ce46f04336efe7d5f892d2e88f2
          mesh: None,
      }
 diff --git a/crates/net/src/loopback.rs b/crates/net/src/loopback.rs
-index d9f8e498c26df7f5286181572fc74e7ed7db9d34..1bae63ddefd6389a00c742483ea39afe70c1969c 100644
+index 73c0f398a001f530a48b59a6f3d1febe0d1223c4..3786dcd6e633128c6c41200fbd673fc014e2d701 100644
 --- a/crates/net/src/loopback.rs
 +++ b/crates/net/src/loopback.rs
 @@ -6,7 +6,7 @@ use std::task::{Context, Poll};
  
  use concord_common::addr::{unmap, unmap_socket};
- use concord_common::{BoxRead, BoxStream, BoxWrite, CoreError, OwnedTcp, Stream};
+ use concord_common::{BoxRead, BoxStream, BoxWrite, CoreError, IoSide, OwnedTcp, Stream};
 -use dashmap::{DashMap, DashSet};
 +use dashmap::DashMap;
  use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -500,7 +429,7 @@ index d9f8e498c26df7f5286181572fc74e7ed7db9d34..1bae63ddefd6389a00c742483ea39afe
          })
      }
  
-@@ -63,7 +63,7 @@ impl LoopbackGuard {
+@@ -59,7 +59,7 @@ impl LoopbackGuard {
      ) -> io::Result<()> {
          let ip = unmap(src.ip());
          let local = ip.is_loopback() || ip.is_unspecified() || is_local_ip(ip);
@@ -509,7 +438,7 @@ index d9f8e498c26df7f5286181572fc74e7ed7db9d34..1bae63ddefd6389a00c742483ea39afe
              return Err(CoreError::Loopback(src.to_string()).into());
          }
          Ok(())
-@@ -94,16 +94,16 @@ impl LoopbackGuard {
+@@ -90,16 +90,16 @@ impl LoopbackGuard {
      }
  
      pub fn track_udp(self: &Arc<Self>, socket: &UdpSocket) -> UdpTicket {
@@ -531,7 +460,7 @@ index d9f8e498c26df7f5286181572fc74e7ed7db9d34..1bae63ddefd6389a00c742483ea39afe
          }
      }
  }
-@@ -259,13 +259,16 @@ impl AsyncWrite for TrackedWrite {
+@@ -255,13 +255,16 @@ impl AsyncWrite for TrackedWrite {
  
  /// Keeps a DIRECT UDP socket's port in the table for as long as it is held.
  pub struct UdpTicket {
@@ -551,35 +480,11 @@ index d9f8e498c26df7f5286181572fc74e7ed7db9d34..1bae63ddefd6389a00c742483ea39afe
          }
      }
  }
-@@ -432,6 +435,23 @@ mod tests {
-         assert!(guard.tcp.is_empty());
-     }
- 
-+    #[tokio::test]
-+    async fn a_tracked_udp_port_only_matches_its_address_family() {
-+        let guard = LoopbackGuard::new(true);
-+        let socket = loopback_udp().await;
-+        let v4 = socket.local_addr().unwrap();
-+        let first = guard.track_udp(&socket);
-+        let second = guard.track_udp(&socket);
-+        let v6 = SocketAddr::new(std::net::Ipv6Addr::LOCALHOST.into(), v4.port());
-+
-+        assert!(guard.check_udp_source(v6, |_| false).is_ok());
-+        assert!(guard.check_udp_source(v4, |_| false).is_err());
-+        drop(first);
-+        assert!(guard.check_udp_source(v4, |_| false).is_err());
-+        drop(second);
-+        assert!(guard.check_udp_source(v4, |_| false).is_ok());
-+    }
-+
-     #[tokio::test]
-     async fn udp_ports_are_refused_only_for_local_sources() {
-         let guard = LoopbackGuard::new(true);
 diff --git a/crates/net/src/test_support.rs b/crates/net/src/test_support.rs
-index 6cf526fc4f4e20b1086f4b483cc1aa7c060f010e..e326e13f10567d000f096a382067378f51614bcd 100644
+index 195b684c3acc18ed3dcbb61d089f62ad2849d180..feb42c028fb01f33b1552ed1ee8fe5d8924db6d1 100644
 --- a/crates/net/src/test_support.rs
 +++ b/crates/net/src/test_support.rs
-@@ -162,6 +162,7 @@ pub fn env(
+@@ -167,6 +167,7 @@ pub fn env(
          events: Arc::new(NullSink),
          sock_opts: SockOpts::default(),
          tcp_concurrent,
@@ -587,110 +492,11 @@ index 6cf526fc4f4e20b1086f4b483cc1aa7c060f010e..e326e13f10567d000f096a382067378f
          ipv6,
          mesh: None,
      }
-diff --git a/crates/platform/src/watch.rs b/crates/platform/src/watch.rs
-index ec5352e937ab8e88887afdc47c074399d8fd4370..d5af05feb5bd5c3537989b4394a8f82974290313 100644
---- a/crates/platform/src/watch.rs
-+++ b/crates/platform/src/watch.rs
-@@ -6,18 +6,35 @@ use tokio::time::sleep;
- const POLL: Duration = Duration::from_secs(2);
- const SETTLE: Duration = Duration::from_millis(100);
- 
--type Stamp = Option<(SystemTime, u64)>;
-+#[derive(Clone, Copy, PartialEq, Eq)]
-+struct Stamp {
-+    modified: SystemTime,
-+    size: u64,
-+    #[cfg(unix)]
-+    identity: (u64, u64, i64, i64),
-+    #[cfg(not(unix))]
-+    created: Option<SystemTime>,
-+}
-+
-+fn stamp(path: &std::path::Path) -> Option<Stamp> {
-+    #[cfg(unix)]
-+    use std::os::unix::fs::MetadataExt;
- 
--fn stamp(path: &std::path::Path) -> Stamp {
-     let meta = std::fs::metadata(path).ok()?;
--    Some((meta.modified().ok()?, meta.len()))
-+    Some(Stamp {
-+        modified: meta.modified().ok()?,
-+        size: meta.len(),
-+        #[cfg(unix)]
-+        identity: (meta.dev(), meta.ino(), meta.ctime(), meta.ctime_nsec()),
-+        #[cfg(not(unix))]
-+        created: meta.created().ok(),
-+    })
- }
- 
--/// Notices a file being written or replaced by looking at its modification time and
--/// size, which needs no per-platform watcher and no standing thread.
-+/// Notices a file being written or replaced without a per-platform watcher or standing thread.
- pub struct FileWatch {
-     path: PathBuf,
--    seen: Stamp,
-+    seen: Option<Stamp>,
-     poll: Duration,
-     settle: Duration,
- }
-@@ -44,7 +61,11 @@ impl FileWatch {
-         loop {
-             sleep(self.poll).await;
-             let now = stamp(&self.path);
--            if now == self.seen || now.is_none() {
-+            if now.is_none() {
-+                self.seen = None;
-+                continue;
-+            }
-+            if now == self.seen {
-                 continue;
-             }
-             let mut last = now;
-@@ -57,7 +78,9 @@ impl FileWatch {
-                 last = again;
-             }
-             self.seen = last;
--            return;
-+            if last.is_some() {
-+                return;
-+            }
-         }
-     }
- }
-@@ -95,6 +118,28 @@ mod tests {
-         );
-     }
- 
-+    #[cfg(unix)]
-+    #[tokio::test]
-+    async fn an_atomic_replacement_with_the_old_length_and_timestamp_is_noticed() {
-+        let dir = tempfile::tempdir().unwrap();
-+        let path = dir.path().join("original");
-+        let replacement = dir.path().join("replacement");
-+        std::fs::write(&path, "old").unwrap();
-+        let old = stamp(&path).unwrap();
-+        let mut watcher = watch(path.clone());
-+        std::fs::write(&replacement, "new").unwrap();
-+        std::fs::File::open(&replacement)
-+            .unwrap()
-+            .set_times(std::fs::FileTimes::new().set_modified(old.modified))
-+            .unwrap();
-+        std::fs::rename(&replacement, &path).unwrap();
-+        let new = stamp(&path).unwrap();
-+        assert_eq!((new.modified, new.size), (old.modified, old.size));
-+        tokio::time::timeout(Duration::from_secs(5), watcher.changed())
-+            .await
-+            .expect("the replacement was not noticed");
-+    }
-+
-     #[tokio::test]
-     async fn a_file_that_goes_away_and_comes_back_counts_when_it_returns() {
-         let dir = tempfile::tempdir().unwrap();
 diff --git a/crates/proxy/src/node.rs b/crates/proxy/src/node.rs
-index 3fa2cc2b90ab69e499cb74c43299d71f9770fffd..8d1c21895bf5223769430dee2a5ad41a2912bb15 100644
+index cf29df1477038a50c997ea77c0027836fba5bd98..9e87d6dbc2fe4f9490949439630e398b634fb7e5 100644
 --- a/crates/proxy/src/node.rs
 +++ b/crates/proxy/src/node.rs
-@@ -144,7 +144,13 @@ impl Egress {
+@@ -131,7 +131,13 @@ impl Egress {
              return cx.env.nodes.dial_via(via, &inner, server).await;
          }
          let proxy_cx = DialCx::new(cx.env, Initiator::Proxy, cx.deadline);
@@ -748,10 +554,10 @@ index 3592e637b8b4343e6a78c5e50d1e2390441bea33..b697458d6e04c78dbd2268fb4ed6359f
                  backoff = (backoff * 2).min(SSE_BACKOFF_MAX);
              }
 diff --git a/crates/proxy/src/server/hysteria2/realm/tests.rs b/crates/proxy/src/server/hysteria2/realm/tests.rs
-index 26f0bd6f44e8f9c57d52a4ee4940a06aba8fe8c0..fae966ecfea37171e456346bacbf1347546b20b9 100644
+index 32514c949970950b29c16ad32854f6f5de21e22c..46bbafbf6ad98b1a97394fe2e76ea2ab46aa2b84 100644
 --- a/crates/proxy/src/server/hysteria2/realm/tests.rs
 +++ b/crates/proxy/src/server/hysteria2/realm/tests.rs
-@@ -626,3 +626,95 @@ async fn handle_punch_aborts_immediately_on_stop_during_unresponsive_stun() {
+@@ -627,3 +627,95 @@ async fn handle_punch_aborts_immediately_on_stop_during_unresponsive_stun() {
      );
      drop(blackhole);
  }
@@ -848,10 +654,10 @@ index 26f0bd6f44e8f9c57d52a4ee4940a06aba8fe8c0..fae966ecfea37171e456346bacbf1347
 +    mock.abort();
 +}
 diff --git a/crates/proxy/src/testing.rs b/crates/proxy/src/testing.rs
-index dcec1a7d308d6ef0010d511a7268bfec83872123..cfcd076adb7dbf8e4fbe0afa53aa679cc0a500ab 100644
+index 1162c93a1d3818d01b67c44185c2994699866b57..f036a86fab7025088d15c5297adf3c3ac273dd30 100644
 --- a/crates/proxy/src/testing.rs
 +++ b/crates/proxy/src/testing.rs
-@@ -428,6 +428,7 @@ pub(crate) fn test_env_with(nodes: Arc<dyn NodeDialer>) -> DialEnv {
+@@ -440,6 +440,7 @@ pub(crate) fn test_env_with(nodes: Arc<dyn NodeDialer>) -> DialEnv {
          events: Arc::new(NullSink),
          sock_opts: SockOpts::default(),
          tcp_concurrent: false,
@@ -871,517 +677,11 @@ index 4b36e3942c7e7eb681e06db143121f9c028da21a..7ef0147289f5ea2eb78048892a5cc513
          ipv6: true,
          mesh: None,
      }
-diff --git a/crates/quic/src/lib.rs b/crates/quic/src/lib.rs
-index f3ae8ca9dbc772cb8fccffd2c5b3800149bb628a..843d15d854f7dda7af445c3788b12529852a14d8 100644
---- a/crates/quic/src/lib.rs
-+++ b/crates/quic/src/lib.rs
-@@ -13,7 +13,7 @@ mod transport;
- 
- use std::io;
- use std::pin::Pin;
--use std::sync::{Arc, Mutex};
-+use std::sync::Arc;
- use std::task::{Context, Poll};
- use std::time::Duration;
- 
-@@ -154,7 +154,7 @@ impl ObfsSpec {
-             ObfsSpec::XPlus(key) => Obfs::Seal(Box::new(XPlus::new(key))),
-             ObfsSpec::WeChat(key) => Obfs::Seal(Box::new(WeChat::new(key.as_deref()))),
-             ObfsSpec::Gecko { password, min, max } => match Gecko::new(password, *min, *max) {
--                Ok(gecko) => Obfs::Gecko(Mutex::new(gecko)),
-+                Ok(gecko) => Obfs::gecko(gecko),
-                 Err(_) => Obfs::None,
-             },
-         }
-diff --git a/crates/quic/src/socket.rs b/crates/quic/src/socket.rs
-index dafd1e8e3c725af6bcbd8e4998278c62af2cd913..97b920c9e974147df9dcee4af7120939ce90f01d 100644
---- a/crates/quic/src/socket.rs
-+++ b/crates/quic/src/socket.rs
-@@ -1,3 +1,4 @@
-+use std::collections::VecDeque;
- use std::fmt;
- use std::io::{self, IoSliceMut};
- use std::net::SocketAddr;
-@@ -20,7 +21,83 @@ use crate::obfs::{Gecko, Opened, Seal};
- pub(crate) enum Obfs {
-     None,
-     Seal(Box<dyn Seal>),
--    Gecko(Mutex<Gecko>),
-+    Gecko(Mutex<GeckoSocket>),
-+}
-+
-+impl Obfs {
-+    pub(crate) fn gecko(codec: Gecko) -> Self {
-+        Self::Gecko(Mutex::new(GeckoSocket {
-+            codec,
-+            received: VecDeque::new(),
-+        }))
-+    }
-+}
-+
-+pub(crate) struct GeckoSocket {
-+    codec: Gecko,
-+    received: VecDeque<(Vec<u8>, RecvMeta)>,
-+}
-+
-+impl GeckoSocket {
-+    fn receive_batch(
-+        &mut self,
-+        received: usize,
-+        base_port: Option<u16>,
-+        bufs: &mut [IoSliceMut<'_>],
-+        meta: &mut [RecvMeta],
-+    ) -> usize {
-+        for (buf, info) in bufs.iter_mut().zip(meta.iter()).take(received) {
-+            let len = info.len.min(buf.len());
-+            if len == 0 {
-+                continue;
-+            }
-+            let stride = if info.stride == 0 { len } else { info.stride };
-+            let Some(data) = buf.get_mut(..len) else {
-+                continue;
-+            };
-+            for segment in data.chunks_mut(stride) {
-+                let packet = match self.codec.open(segment, info.addr) {
-+                    Opened::Whole(len) => {
-+                        let Some(packet) = segment.get(..len) else {
-+                            continue;
-+                        };
-+                        packet.to_vec()
-+                    }
-+                    Opened::Joined(packet) => packet,
-+                    Opened::Dropped => continue,
-+                };
-+                if packet.is_empty() {
-+                    continue;
-+                }
-+                let mut info = *info;
-+                if let Some(port) = base_port {
-+                    info.addr.set_port(port);
-+                }
-+                info.len = packet.len();
-+                info.stride = packet.len();
-+                self.received.push_back((packet, info));
-+            }
-+        }
-+        self.drain_received(bufs, meta)
-+    }
-+
-+    fn drain_received(&mut self, bufs: &mut [IoSliceMut<'_>], meta: &mut [RecvMeta]) -> usize {
-+        let mut count = 0;
-+        for (buf, slot) in bufs.iter_mut().zip(meta) {
-+            loop {
-+                let Some((data, info)) = self.received.pop_front() else {
-+                    return count;
-+                };
-+                if let Some(target) = buf.get_mut(..data.len()) {
-+                    target.copy_from_slice(&data);
-+                    *slot = info;
-+                    count += 1;
-+                    break;
-+                }
-+            }
-+        }
-+        count
-+    }
- }
- 
- /// Opens a replacement local UDP socket for each port hop.
-@@ -46,6 +123,7 @@ struct HopSockets {
- 
- struct HopShared {
-     base_port: u16,
-+    sent_since_tick: AtomicBool,
-     prefer_prev: AtomicBool,
-     sockets: Mutex<HopSockets>,
- }
-@@ -71,6 +149,7 @@ impl HopState {
-     ) -> Self {
-         let shared = Arc::new(HopShared {
-             base_port,
-+            sent_since_tick: AtomicBool::new(false),
-             prefer_prev: AtomicBool::new(false),
-             sockets: Mutex::new(HopSockets {
-                 generation: 0,
-@@ -98,10 +177,27 @@ async fn hop_loop(shared: Weak<HopShared>, hop: Hop, opener: Option<SocketOpener
-         let Some(shared) = shared.upgrade() else {
-             return;
-         };
-+        // Two idle hops can retire the last local port the server has seen.
-+        if !shared.sent_since_tick.swap(false, Ordering::Relaxed) {
-+            continue;
-+        }
-         let pick = rand::rng().random_range(0..hop.ports.len().max(1));
-         let Some(&port) = hop.ports.get(pick) else {
-             continue;
-         };
-+        let current = lock(&shared.sockets).port;
-+        let port = if port == current {
-+            hop.ports
-+                .iter()
-+                .copied()
-+                .cycle()
-+                .skip(pick + 1)
-+                .take(hop.ports.len() - 1)
-+                .find(|next| *next != current)
-+                .unwrap_or(port)
-+        } else {
-+            port
-+        };
-         rotate_hop(&shared, port, opener.as_ref());
-     }
- }
-@@ -246,6 +342,7 @@ impl WrappedSocket {
-             SocketTransport::Fixed(inner) => (inner.clone(), wanted),
-             SocketTransport::Hopping(hop) => {
-                 let state = lock(&hop.shared.sockets);
-+                hop.shared.sent_since_tick.store(true, Ordering::Relaxed);
-                 let mut to = wanted;
-                 to.set_port(state.port);
-                 (state.current.clone(), to)
-@@ -279,6 +376,16 @@ impl WrappedSocket {
-         if !self.obfuscating() && base_port.is_none() {
-             return received;
-         }
-+        if let Obfs::Gecko(gecko) = &self.obfs
-+            && meta
-+                .iter()
-+                .take(received)
-+                .any(|info| info.stride > 0 && info.stride < info.len)
-+        {
-+            // Reassembly can produce unequal packet lengths and more packets than receive slots.
-+            // Quinn's stride describes uniform packets, so emit them in separate slots.
-+            return lock(gecko).receive_batch(received, base_port, bufs, meta);
-+        }
-         let mut kept = 0;
-         for index in 0..received {
-             let (Some(buf), Some(mut info)) = (bufs.get_mut(index), meta.get(index).copied())
-@@ -437,41 +544,21 @@ impl WrappedSocket {
-                 true
-             }
-             Obfs::Gecko(gecko) => {
--                let mut gecko = lock(gecko);
--                let (mut read, mut write) = (0, 0);
--                while read < len {
--                    let end = (read + stride).min(len);
--                    let opened = match data.get_mut(read..end) {
--                        Some(segment) => gecko.open(segment, from),
--                        None => Opened::Dropped,
--                    };
--                    match opened {
--                        Opened::Whole(opened) => {
--                            data.copy_within(read..read + opened, write);
--                            write += opened;
--                        }
--                        Opened::Joined(joined) if len == stride => {
--                            drop(gecko);
--                            let Some(target) = buf.get_mut(..joined.len()) else {
--                                return false;
--                            };
--                            target.copy_from_slice(&joined);
--                            meta.len = joined.len();
--                            meta.stride = joined.len();
--                            return true;
--                        }
--                        Opened::Joined(_) => return false,
--                        Opened::Dropped if len > stride => return false,
--                        Opened::Dropped => {}
-+                let opened = lock(gecko).codec.open(data, from);
-+                let len = match opened {
-+                    Opened::Whole(len) => len,
-+                    Opened::Joined(joined) => {
-+                        let Some(target) = buf.get_mut(..joined.len()) else {
-+                            return false;
-+                        };
-+                        target.copy_from_slice(&joined);
-+                        joined.len()
-                     }
--                    read = end;
--                }
--                if write == 0 {
--                    return false;
--                }
--                meta.len = write;
--                meta.stride = if len > stride { stride - 8 } else { write };
--                true
-+                    Opened::Dropped => return false,
-+                };
-+                meta.len = len;
-+                meta.stride = len;
-+                len != 0
-             }
-         }
-     }
-@@ -549,7 +636,7 @@ impl AsyncUdpSocket for WrappedSocket {
-             }
-             Obfs::Gecko(gecko) => {
-                 let mut datagrams = Vec::new();
--                lock(gecko).seal(transmit.contents, &mut datagrams);
-+                lock(gecko).codec.seal(transmit.contents, &mut datagrams);
-                 for (index, datagram) in datagrams.iter().enumerate() {
-                     match Self::send_raw(&*socket, transmit, to, datagram, None) {
-                         Ok(()) => {}
-@@ -568,6 +655,12 @@ impl AsyncUdpSocket for WrappedSocket {
-         bufs: &mut [IoSliceMut<'_>],
-         meta: &mut [RecvMeta],
-     ) -> Poll<io::Result<usize>> {
-+        if let Obfs::Gecko(gecko) = &self.obfs {
-+            let kept = lock(gecko).drain_received(bufs, meta);
-+            if kept > 0 {
-+                return Poll::Ready(Ok(kept));
-+            }
-+        }
-         match &self.transport {
-             SocketTransport::Fixed(inner) => loop {
-                 let received = ready!(inner.poll_recv(cx, bufs, meta))?;
-@@ -772,6 +865,132 @@ mod tests {
-         }
-     }
- 
-+    const GECKO_TEST_STRIDE: usize = 512;
-+
-+    fn gecko_fixture() -> (Vec<u8>, Vec<u8>, Vec<u8>) {
-+        let short = vec![0x40; GECKO_TEST_STRIDE - 8];
-+        let fragmented = vec![0x80; 370];
-+        let mut sender = Gecko::new(b"fixture-key", GECKO_TEST_STRIDE, GECKO_TEST_STRIDE).unwrap();
-+        let mut parts = Vec::new();
-+        sender.seal(&fragmented, &mut parts);
-+        let mut short_wire = Vec::new();
-+        sender.seal(&short, &mut short_wire);
-+        parts.insert(1, short_wire.pop().unwrap());
-+        assert!(parts.iter().all(|part| part.len() == GECKO_TEST_STRIDE));
-+        (short, fragmented, parts.concat())
-+    }
-+
-+    #[tokio::test]
-+    async fn gecko_coalesced_segments_preserve_whole_and_reassembled_packets() {
-+        let (short, fragmented, wire) = gecko_fixture();
-+        let net = TestNet::new();
-+        let from = net.bind_peer().addr;
-+        let socket = WrappedSocket::new(
-+            net.bind_socket(),
-+            Obfs::gecko(Gecko::new(b"fixture-key", 0, 0).unwrap()),
-+            None,
-+            &concord_common::Tasks::current(Default::default(), Default::default()),
-+        );
-+        let mut storage = wire;
-+        let mut bufs = [IoSliceMut::new(&mut storage)];
-+        let mut meta = [RecvMeta {
-+            addr: from,
-+            len: bufs[0].len(),
-+            stride: GECKO_TEST_STRIDE,
-+            ecn: Some(quinn::udp::EcnCodepoint::Ect0),
-+            dst_ip: Some(from.ip()),
-+        }];
-+        assert_eq!(socket.filter_batch(1, Some(4443), &mut bufs, &mut meta), 1);
-+        assert_eq!(&bufs[0][..meta[0].len], short);
-+        assert_eq!(meta[0].stride, short.len());
-+        assert_eq!(meta[0].ecn, Some(quinn::udp::EcnCodepoint::Ect0));
-+        assert_eq!(meta[0].dst_ip, Some(from.ip()));
-+        assert_eq!(meta[0].addr.port(), 4443);
-+        let mut from = from;
-+        from.set_port(4443);
-+        assert_eq!(
-+            tokio::time::timeout(REAL_RECV_LIMIT, try_receive(&socket))
-+                .await
-+                .unwrap(),
-+            (fragmented, from),
-+        );
-+    }
-+
-+    #[cfg(target_os = "linux")]
-+    #[tokio::test]
-+    #[ignore = "requires Linux loopback UDP GSO and GRO support"]
-+    async fn gecko_receives_kernel_gro_with_interleaved_fragments() {
-+        let (short, fragmented, wire) = gecko_fixture();
-+        let bind = || async {
-+            TokioRuntime
-+                .wrap_udp_socket(
-+                    tokio::net::UdpSocket::bind("127.0.0.1:0")
-+                        .await
-+                        .unwrap()
-+                        .into_std()
-+                        .unwrap(),
-+                )
-+                .unwrap()
-+        };
-+        let sender = bind().await;
-+        let receiver = bind().await;
-+        let transmit = Transmit {
-+            segment_size: Some(GECKO_TEST_STRIDE),
-+            ..transmit(receiver.local_addr().unwrap(), &wire)
-+        };
-+        let mut poller = sender.clone().create_io_poller();
-+        std::future::poll_fn(|cx| poller.as_mut().poll_writable(cx))
-+            .await
-+            .unwrap();
-+        sender.try_send(&transmit).unwrap();
-+        let mut witness = vec![0; wire.len()];
-+        let mut metas = [RecvMeta::default()];
-+        tokio::time::timeout(
-+            REAL_RECV_LIMIT,
-+            std::future::poll_fn(|cx| {
-+                receiver.poll_recv(cx, &mut [IoSliceMut::new(&mut witness)], &mut metas)
-+            }),
-+        )
-+        .await
-+        .unwrap()
-+        .unwrap();
-+        assert_eq!(
-+            (metas[0].len, metas[0].stride),
-+            (wire.len(), GECKO_TEST_STRIDE),
-+            "kernel did not coalesce the sent UDP segments"
-+        );
-+        let socket = WrappedSocket::new(
-+            receiver,
-+            Obfs::gecko(Gecko::new(b"fixture-key", 0, 0).unwrap()),
-+            None,
-+            &concord_common::Tasks::current(Default::default(), Default::default()),
-+        );
-+        sender.try_send(&transmit).unwrap();
-+        let expected_from = sender.local_addr().unwrap();
-+        async fn receive(socket: &WrappedSocket, width: usize) -> (Vec<u8>, SocketAddr) {
-+            let mut buf = vec![0; width];
-+            let mut meta = [RecvMeta::default()];
-+            let received = tokio::time::timeout(
-+                REAL_RECV_LIMIT,
-+                std::future::poll_fn(|cx| {
-+                    socket.poll_recv(cx, &mut [IoSliceMut::new(&mut buf)], &mut meta)
-+                }),
-+            )
-+            .await
-+            .unwrap()
-+            .unwrap();
-+            assert_eq!(received, 1);
-+            assert_eq!(meta[0].len, meta[0].stride);
-+            buf.truncate(meta[0].len);
-+            (buf, meta[0].addr)
-+        }
-+        assert_eq!(receive(&socket, wire.len()).await, (short, expected_from));
-+        assert_eq!(
-+            receive(&socket, wire.len()).await,
-+            (fragmented, expected_from)
-+        );
-+    }
-+
-     fn wrap(
-         socket: tokio::net::UdpSocket,
-         obfs: Obfs,
-@@ -808,15 +1027,17 @@ mod tests {
-         .await
-         .expect("socket writable poll timed out")
-         .unwrap();
--        socket
--            .try_send(&Transmit {
--                destination: to,
--                ecn: None,
--                contents: data,
--                segment_size: None,
--                src_ip: None,
--            })
--            .unwrap();
-+        socket.try_send(&transmit(to, data)).unwrap();
-+    }
-+
-+    fn transmit(to: SocketAddr, data: &[u8]) -> Transmit<'_> {
-+        Transmit {
-+            destination: to,
-+            ecn: None,
-+            contents: data,
-+            segment_size: None,
-+            src_ip: None,
-+        }
-     }
- 
-     async fn send(socket: &Arc<WrappedSocket>, to: SocketAddr, data: &[u8]) {
-@@ -914,6 +1135,47 @@ mod tests {
-         assert_eq!(source.port(), base.port());
-     }
- 
-+    #[tokio::test(start_paused = true)]
-+    async fn idle_hop_intervals_keep_the_last_advertised_source_port() {
-+        let net = TestNet::new();
-+        let client = net.bind_socket();
-+        let first = net.bind_peer();
-+        let second = net.bind_peer();
-+        let base = first.addr;
-+        let period = Duration::from_secs(5);
-+        let hop = Hop {
-+            ports: vec![base.port(), base.port(), second.addr.port()],
-+            min: period,
-+            max: period,
-+        };
-+        let socket = WrappedSocket::new(
-+            client,
-+            Obfs::None,
-+            Some((base.port(), hop, Some(net.opener()))),
-+            &concord_common::Tasks::current(Default::default(), Default::default()),
-+        );
-+
-+        for _ in 0..3 {
-+            advance_hop(period).await;
-+        }
-+        send(&socket, base, b"initial").await;
-+        let (data, original_source) = first.recv_from(PAUSED_RECV_LIMIT).await;
-+        assert_eq!(data, b"initial");
-+
-+        for _ in 0..3 {
-+            advance_hop(period).await;
-+        }
-+        first.send_to(b"server-push", original_source);
-+        let (data, from) = receive(&socket).await;
-+        assert_eq!(data, b"server-push");
-+        assert_eq!(from, base);
-+
-+        send(&socket, base, b"resumed").await;
-+        let (data, rotated_source) = second.recv_from(PAUSED_RECV_LIMIT).await;
-+        assert_eq!(data, b"resumed");
-+        assert_ne!(rotated_source, original_source);
-+    }
-+
-     #[tokio::test(start_paused = true)]
-     async fn hop_skips_when_socket_opener_fails() {
-         let net = TestNet::new();
-@@ -1139,6 +1401,7 @@ mod tests {
-             Some((base.port(), hop, Some(opener))),
-             &concord_common::Tasks::current(Default::default(), Default::default()),
-         );
-+        send(&socket, base, b"request").await;
-         advance_hop(period).await;
-         assert_eq!(socket.local_addr().unwrap(), curr.local_addr().unwrap());
- 
-@@ -1185,6 +1448,7 @@ mod tests {
-             Some((base.port(), hop, Some(opener))),
-             &concord_common::Tasks::current(Default::default(), Default::default()),
-         );
-+        send(&socket, base, b"request").await;
-         advance_hop(period).await;
- 
-         prev.push_error(io::ErrorKind::ConnectionReset);
-@@ -1263,8 +1527,10 @@ mod tests {
-         assert_eq!(sock2.poller_creates(), 0);
-         assert_eq!(gone0.try_recv(), Err(TryRecvError::Empty));
- 
-+        socket.try_send(&transmit(peer, b"first")).unwrap();
-         advance_hop(period).await;
-         assert_eq!(gone0.try_recv(), Err(TryRecvError::Empty));
-+        socket.try_send(&transmit(peer, b"second")).unwrap();
-         advance_hop(period).await;
-         assert_eq!(
-             gone0.try_recv(),
 diff --git a/crates/tunnel/src/udp/tests/lifecycle.rs b/crates/tunnel/src/udp/tests/lifecycle.rs
-index 04fcac3778a502787bb4550054f34c320b1324f0..a0fee6e5db1ea5f910a2ffa5249f83272780cd95 100644
+index 3ecc47e1f2fe18e00660eea0093d3ffa9aa0c84d..3732c4dea3a123143c93873d39f1b0ab6553d198 100644
 --- a/crates/tunnel/src/udp/tests/lifecycle.rs
 +++ b/crates/tunnel/src/udp/tests/lifecycle.rs
-@@ -143,6 +143,7 @@ async fn forwarded_udp_case(at: Withdrawal) {
-     let reply: Arc<dyn UdpReply> = Arc::new(Client::default());
-     let open = async |dst: Address, payload: &'static [u8]| {
-         let id = FlowId {
-+            inbound: None,
-             src: source(),
-             conn: 0,
-             dst: dst.clone(),
-@@ -1158,6 +1159,7 @@ fn test_runtime_built(
+@@ -1199,6 +1199,7 @@ fn test_runtime_built(
                  events: Arc::new(NullSink),
                  sock_opts: SockOpts::default(),
                  tcp_concurrent: false,
@@ -1389,196 +689,6 @@ index 04fcac3778a502787bb4550054f34c320b1324f0..a0fee6e5db1ea5f910a2ffa5249f8327
                  ipv6: true,
                  mesh: mesh.clone(),
              }),
-@@ -1402,6 +1404,7 @@ async fn stale_flow_detach_leaves_replacement_flow_on_same_session() {
-     let (_tunnel, inner) = inner();
-     let shared = session(&inner, Arc::default(), Arc::default());
-     let id = FlowId {
-+        inbound: None,
-         src: source(),
-         conn: 0,
-         dst: Address::Socket("9.9.9.9:53".parse().unwrap()),
-@@ -1535,6 +1538,7 @@ async fn datagrams_waiting_on_a_wire_that_keeps_one_waker_all_leave() {
-     let mut flushes = Vec::new();
-     for (port, payload) in [(53, b"first".as_slice()), (54, b"second".as_slice())] {
-         let id = FlowId {
-+            inbound: None,
-             src: source(),
-             conn: 0,
-             dst: Address::Socket(SocketAddr::from(([9, 9, 9, 9], port))),
-@@ -1594,6 +1598,7 @@ async fn closing_the_session_or_its_association_drops_a_waiting_first_datagram()
-         };
-         let (session, _) = session_for(&inner, &runtime, &spec).await.unwrap();
-         let id = FlowId {
-+            inbound: None,
-             src: source(),
-             conn: 0,
-             dst: target(),
-@@ -1628,6 +1633,7 @@ async fn evicted_flow_with_a_waiting_datagram_detaches_and_lets_replacement_bind
-     let reply: Arc<dyn UdpReply> = Arc::new(Client::default());
-     let dst = Address::Socket("9.9.9.9:53".parse().unwrap());
-     let id = FlowId {
-+        inbound: None,
-         src: source(),
-         conn: 0,
-         dst: dst.clone(),
-@@ -1720,6 +1726,7 @@ async fn evicted_flow_with_a_waiting_datagram_detaches_and_lets_replacement_bind
-     // Part 2: Deterministic mid-handoff window — A's phase was retired inside the NAT lock
-     // but `finish_retire` has not detached Weak(A) from `session.flows` yet; B must still bind.
-     let id2 = FlowId {
-+        inbound: None,
-         src: source(),
-         conn: 0,
-         dst: Address::Socket("8.8.8.8:53".parse().unwrap()),
-@@ -1757,6 +1764,7 @@ async fn retired_flow_cannot_clobber_reply_after_replacement_binds() {
-     let target_a = Address::Socket("1.1.1.1:53".parse().unwrap());
-     let target_b = Address::Socket("2.2.2.2:53".parse().unwrap());
-     let id = FlowId {
-+        inbound: None,
-         src: source(),
-         conn: 0,
-         dst: origin.clone(),
-@@ -1864,6 +1872,7 @@ async fn deliver_via_stale_arc_after_retire_does_not_send() {
-     let shared = session(&inner, wire.clone(), Arc::default());
-     let reply: Arc<dyn UdpReply> = Arc::new(Client::default());
-     let id = FlowId {
-+        inbound: None,
-         src: source(),
-         conn: 0,
-         dst: Address::Socket("9.9.9.9:53".parse().unwrap()),
-@@ -1898,6 +1907,7 @@ async fn dropping_old_session_leaves_replacement_flow_in_nat_table() {
-     let (_tunnel, inner) = inner();
-     let old = session(&inner, Arc::default(), Arc::default());
-     let id = FlowId {
-+        inbound: None,
-         src: source(),
-         conn: 0,
-         dst: target(),
-@@ -1992,6 +2002,7 @@ async fn concurrent_session_for_racers_share_one_session_and_removal_leaves_repl
-     assert_eq!(gate.dials.load(Ordering::SeqCst), 1);
- 
-     let id = FlowId {
-+        inbound: None,
-         src: source(),
-         conn: 0,
-         dst: dst.clone(),
-@@ -2056,6 +2067,7 @@ async fn stale_establish_success_and_retired_session_cannot_bind_or_overwrite()
-     let (_tunnel, inner) = inner();
-     let shared = session(&inner, Arc::default(), Arc::default());
-     let id = FlowId {
-+        inbound: None,
-         src: source(),
-         conn: 0,
-         dst: Address::Socket("9.9.9.9:53".parse().unwrap()),
-@@ -2095,6 +2107,7 @@ async fn answered_flow_exact_fallback_and_multi_flow_read_only_owning_session()
-     let old = session(&inner, Arc::default(), Arc::default());
-     let new = session(&inner, Arc::default(), Arc::default());
-     let id = FlowId {
-+        inbound: None,
-         src: source(),
-         conn: 0,
-         dst: target(),
-@@ -2120,6 +2133,7 @@ async fn answered_flow_exact_fallback_and_multi_flow_read_only_owning_session()
- 
-     // Once `new` owns two flows, an unmatched reply address must NOT fall back.
-     let second_id = FlowId {
-+        inbound: None,
-         src: source(),
-         conn: 0,
-         dst: Address::Socket("9.9.9.9:53".parse().unwrap()),
-@@ -2138,6 +2152,7 @@ async fn concurrent_get_or_create_flow_merges_complementary_quic_fragments_plain
-     let dispatcher = Arc::new(quic_dispatcher());
-     let reply: Arc<dyn UdpReply> = Arc::new(Client::default());
-     let id = FlowId {
-+        inbound: None,
-         src: source(),
-         conn: 0,
-         dst: Address::Socket("192.0.2.1:443".parse().unwrap()),
-@@ -2196,11 +2211,13 @@ async fn concurrent_get_or_create_flow_merges_complementary_quic_fragments_plain
- async fn full_plain_table_existing_caller_does_not_evict() {
-     let (_tunnel, inner) = inner();
-     let existing_id = FlowId {
-+        inbound: None,
-         src: SocketAddr::from(([10, 0, 1, 1], 1)),
-         conn: 0,
-         dst: target(),
-     };
-     let victim_id = FlowId {
-+        inbound: None,
-         src: SocketAddr::from(([10, 0, 1, 2], 2)),
-         conn: 0,
-         dst: target(),
-@@ -2213,6 +2230,7 @@ async fn full_plain_table_existing_caller_does_not_evict() {
-         .get_or_create_flow(existing_id.clone(), pending_flow);
-     for i in 2..MAX_FLOWS {
-         let id = FlowId {
-+            inbound: None,
-             src: SocketAddr::from(([10, 1, (i >> 8) as u8, (i & 0xff) as u8], 1000)),
-             conn: 0,
-             dst: target(),
-@@ -2240,6 +2258,7 @@ async fn a_flow_routes_with_the_options_of_the_runtime_it_began_in() {
-     let reply: Arc<dyn UdpReply> = Arc::new(Client::default());
-     let dst = target();
-     let id = FlowId {
-+        inbound: None,
-         src: source(),
-         conn: 0,
-         dst: dst.clone(),
-@@ -2283,6 +2302,7 @@ async fn close_all_after_admission_before_first_poll_blocks_establish() {
-     let reply: Arc<dyn UdpReply> = Arc::new(Client::default());
-     let dst = target();
-     let id = FlowId {
-+        inbound: None,
-         src: source(),
-         conn: 0,
-         dst: dst.clone(),
-@@ -2609,6 +2629,7 @@ async fn plain_session_early_receive_exit_does_not_publish_dead_slot() {
-     assert_eq!(sink.requests.load(Ordering::SeqCst), 2);
-     assert!(!healthy.closed.load(Ordering::SeqCst));
-     let id = FlowId {
-+        inbound: None,
-         src: source(),
-         conn: 0,
-         dst: dst.clone(),
-@@ -2710,6 +2731,7 @@ fn start_scanner_runs_on_bound_handle_outside_runtime() {
-     let inner = tunnel.inner().clone();
- 
-     let id = FlowId {
-+        inbound: None,
-         src: source(),
-         conn: 0,
-         dst: target(),
-@@ -2754,6 +2776,7 @@ async fn session_restore_entries_reclaim_on_flow_retire_and_promote_collisions()
-         let origin = Address::Socket(SocketAddr::from(([198, 18, 0, i], 443)));
-         let real = Address::Socket(SocketAddr::from(([93, 184, 216, i], 443)));
-         let id = FlowId {
-+            inbound: None,
-             src: source(),
-             conn: 0,
-             dst: origin.clone(),
-@@ -2789,6 +2812,7 @@ async fn session_restore_entries_reclaim_on_flow_retire_and_promote_collisions()
-     let fake_b = [198, 18, 1, 2];
-     let bind_one = |origin_ip: [u8; 4], port: u16| {
-         let id = FlowId {
-+            inbound: None,
-             src: source(),
-             conn: 0,
-             dst: Address::Socket(SocketAddr::from((origin_ip, port))),
-@@ -3806,6 +3830,7 @@ async fn a_lookup_and_the_session_after_it_share_one_deadline() {
-     let runtime = test_runtime(&tunnel, &inner, Arc::new(slow));
-     let dst = Address::new("slow.test", 53);
-     let id = FlowId {
-+        inbound: None,
-         src: source(),
-         conn: 0,
-         dst: dst.clone(),
-@@ -3980,6 +4005,7 @@ async fn a_failed_adopted_receive_records_why_the_session_ended() {
- /// A flow bound to `session` with one datagram waiting for its flush.
- fn bound_with_a_queued_datagram(inner: &Inner, session: &Arc<Session>) -> BoundFlow {
-     let id = FlowId {
-+        inbound: None,
-         src: source(),
-         conn: 0,
-         dst: Address::Socket("9.9.9.9:53".parse().unwrap()),
 diff --git a/vendor/ssh-key/.cargo_vcs_info.json b/vendor/ssh-key/.cargo_vcs_info.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..02d6d26f2436c5f1d98d8d5cfac7c2db0d98ac45

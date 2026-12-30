@@ -1,8 +1,8 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index ced18a638ef27c3c1134f5a30bb6c6435a5bdb9a..888dc3c6b94def355a8913e4c3a54fbf606e572b 100644
+index 7e0e5b8fb28231a79e7c61a24babef2ccaaa1952..806cae952dcaa946bcc7b6659d05a9760f2d10a2 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -588,7 +588,7 @@ dependencies = [
+@@ -596,7 +596,7 @@ dependencies = [
   "arrayvec",
   "cc",
   "cfg-if",
@@ -11,7 +11,7 @@ index ced18a638ef27c3c1134f5a30bb6c6435a5bdb9a..888dc3c6b94def355a8913e4c3a54fbf
   "cpufeatures 0.3.1",
  ]
  
-@@ -1086,20 +1086,28 @@ dependencies = [
+@@ -1105,20 +1105,28 @@ dependencies = [
   "concord-proto",
   "concord-test-support",
   "futures-util",
@@ -40,7 +40,7 @@ index ced18a638ef27c3c1134f5a30bb6c6435a5bdb9a..888dc3c6b94def355a8913e4c3a54fbf
  ]
  
  [[package]]
-@@ -1844,6 +1852,15 @@ version = "0.4.2"
+@@ -1891,6 +1899,15 @@ version = "0.4.2"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
  
@@ -56,7 +56,7 @@ index ced18a638ef27c3c1134f5a30bb6c6435a5bdb9a..888dc3c6b94def355a8913e4c3a54fbf
  [[package]]
  name = "convert_case"
  version = "0.10.0"
-@@ -2638,6 +2655,7 @@ checksum = "6e634e2e0ebac1ee034020da1ca582e17ffe4e0f5e985823721e168928136dcb"
+@@ -2733,6 +2750,7 @@ checksum = "6e634e2e0ebac1ee034020da1ca582e17ffe4e0f5e985823721e168928136dcb"
  dependencies = [
   "crc32fast",
   "miniz_oxide",
@@ -64,7 +64,7 @@ index ced18a638ef27c3c1134f5a30bb6c6435a5bdb9a..888dc3c6b94def355a8913e4c3a54fbf
  ]
  
  [[package]]
-@@ -2964,7 +2982,7 @@ dependencies = [
+@@ -3060,7 +3078,7 @@ dependencies = [
   "blake2",
   "bytes",
   "chacha20poly1305",
@@ -73,7 +73,7 @@ index ced18a638ef27c3c1134f5a30bb6c6435a5bdb9a..888dc3c6b94def355a8913e4c3a54fbf
   "duplicate",
   "either",
   "eyre",
-@@ -6687,6 +6705,12 @@ dependencies = [
+@@ -6954,6 +6972,12 @@ dependencies = [
   "syn 2.0.119",
  ]
  
@@ -86,7 +86,7 @@ index ced18a638ef27c3c1134f5a30bb6c6435a5bdb9a..888dc3c6b94def355a8913e4c3a54fbf
  [[package]]
  name = "typenum"
  version = "1.20.1"
-@@ -7499,6 +7523,31 @@ dependencies = [
+@@ -7776,6 +7800,31 @@ dependencies = [
   "syn 3.0.9",
  ]
  
@@ -132,7 +132,7 @@ index 7213bbce8c2807481eb83fcbe6201e1810bf98f8..487523002721712041ccd4427978f4e9
  [lints]
  workspace = true
 diff --git a/bins/desktop/src/main.rs b/bins/desktop/src/main.rs
-index 4f9df49afca6bf0fae9cacf94a6929905fba7ae3..ccc3a0a5a52b89debaf20cffde9139b53f64f929 100644
+index f4b7f84b48d1c2d385a9a604b7b24c7126665204..73438b23e60b265e50aa38ae36da93df623b7112 100644
 --- a/bins/desktop/src/main.rs
 +++ b/bins/desktop/src/main.rs
 @@ -49,7 +49,9 @@ fn main() -> ExitCode {
@@ -168,7 +168,7 @@ index 4f9df49afca6bf0fae9cacf94a6929905fba7ae3..ccc3a0a5a52b89debaf20cffde9139b5
          return match check::parse(args) {
              Ok(options) => block_on(|| check::run(options)),
 diff --git a/bins/desktop/src/standalone.rs b/bins/desktop/src/standalone.rs
-index 863b72373ec5563819db522ddca7018b37eac3d4..7a9ae2dbfe838712d482f3c5b6c1720f1796524a 100644
+index 7874d42d145b43045273c599d8e4373a61cae1a4..3f33d4176d8dc5474f45a4617cf76c6b9f1f32fb 100644
 --- a/bins/desktop/src/standalone.rs
 +++ b/bins/desktop/src/standalone.rs
 @@ -105,11 +105,6 @@ fn default_home() -> Option<PathBuf> {
@@ -256,10 +256,10 @@ index dc6ac3f3a957163aebf85918278639586eb60bc7..55e4cb35e1f459b86292564b7fb32baa
  pub use control::{Control, ControlOptions, ControllerSettings, ListedProxyProvider, Reload};
  pub use convert::connection_info;
 diff --git a/crates/config/src/raw.rs b/crates/config/src/raw.rs
-index 67423493055e2dc8fe0f4273b3da8e56be1213a9..8380f2217c455995d414f0dbeb03b5d55198e500 100644
+index e835f60a599d605ced5053aedb23334c93b9383f..694051f5b243b37a3671b9a5d46c8d31097ef4fe 100644
 --- a/crates/config/src/raw.rs
 +++ b/crates/config/src/raw.rs
-@@ -385,7 +385,6 @@ impl RawConfig {
+@@ -357,7 +357,6 @@ impl RawConfig {
                          }
                      }
                      None => {
@@ -267,7 +267,7 @@ index 67423493055e2dc8fe0f4273b3da8e56be1213a9..8380f2217c455995d414f0dbeb03b5d5
                          raw.extra.insert(key, value);
                      }
                  },
-@@ -705,7 +704,7 @@ mod tests {
+@@ -662,7 +661,7 @@ mod tests {
      }
  
      #[test]
@@ -276,7 +276,7 @@ index 67423493055e2dc8fe0f4273b3da8e56be1213a9..8380f2217c455995d414f0dbeb03b5d5
          let text = "iptables:\n  enable: true\nfoo: bar\ntun:\n  enable: true\n  icmp-timeout: 4\n";
          let json = parse_raw_str(text).unwrap().to_json();
          assert_eq!(json["foo"], "bar");
-@@ -714,7 +713,7 @@ mod tests {
+@@ -671,7 +670,7 @@ mod tests {
          let reported = loaded_warnings(text);
          let paths: Vec<&str> = reported.iter().map(|w| w.path()).collect();
          assert!(paths.contains(&"iptables"));
@@ -285,7 +285,7 @@ index 67423493055e2dc8fe0f4273b3da8e56be1213a9..8380f2217c455995d414f0dbeb03b5d5
          assert!(paths.contains(&"tun.icmp-timeout"));
      }
  
-@@ -729,8 +728,8 @@ mod tests {
+@@ -686,8 +685,8 @@ mod tests {
          assert!(json.get("p").is_none());
          assert!(json.get("name").is_none());
          let reported = raw.report.read(crate::Platform::TARGET);
@@ -311,28 +311,24 @@ index 0e519accc49a2e06be9e0f79322f9eb9da59b54a..062cf86010362c08ba90d0f6967b13ac
          ("iptables: {enable: true}\n", "unsupported_key", "iptables"),
          ("tls: {certificate: x}\n", "not_applied", "tls.certificate"),
 diff --git a/crates/config/tests/templates.rs b/crates/config/tests/templates.rs
-index 3df8754442692886a7c2bf1679d1fcc605e87eb1..38e52849b48dd0dd8e47523504b75e7a854606e2 100644
+index 4e6a9f14b7e260372612e4514e8f781213ad25c5..e70563075ba5ace835e612b403d1fb950fa8840f 100644
 --- a/crates/config/tests/templates.rs
 +++ b/crates/config/tests/templates.rs
-@@ -140,15 +140,14 @@ fn a_known_key_that_holds_an_anchor_is_read_as_usual() {
+@@ -129,11 +129,10 @@ fn a_known_key_that_holds_an_anchor_is_read_as_usual() {
  }
  
  #[test]
 -fn a_key_that_only_uses_a_template_is_unknown() {
 +fn top_level_keys_that_only_use_a_template_are_silent() {
      let text = "base: &base {type: http, interval: 3600}\ncopy: *base\nmerged: {<<: *base, url: 'https://x'}\n";
--    for (way, mut warned, config) in every_path(text) {
--        warned.sort_unstable();
-+    for (way, warned, config) in every_path(text) {
-         if way == "inspect" {
-             assert!(config.get("copy").is_some() && config.get("merged").is_some());
-             continue;
-         }
--        assert_eq!(warned, ["copy", "merged"], "{way}");
-+        assert!(warned.is_empty(), "{way} warns: {warned:?}");
-         assert!(config.get("base").is_none(), "{way}");
-     }
+-    let (mut warned, config) = read(text);
+-    warned.sort_unstable();
+-    assert_eq!(warned, ["copy", "merged"]);
++    let (warned, config) = read(text);
++    assert!(warned.is_empty(), "{warned:?}");
+     assert!(config.get("base").is_none());
  }
+ 
 diff --git a/crates/config/tests/tiers.rs b/crates/config/tests/tiers.rs
 index 50e6c9a055413510a8285020bf3c7f691cf67751..2e57c56dc4353d7869fc5a058e0c1f17e3e90680 100644
 --- a/crates/config/tests/tiers.rs
@@ -403,7 +399,7 @@ index 1468cb1002a932e26ae4df57bff546a6feb4af8b..87f43c56d62a26132efe62729fe6dc76
  tokio-tungstenite = { workspace = true, features = ["connect"] }
  tracing-subscriber = { workspace = true }
 diff --git a/crates/controller/src/lib.rs b/crates/controller/src/lib.rs
-index 4e982178ae44f3d92e8b1e2bc8951ce6890d3a03..536b67e5ffeab310536761b442ad9506d72fc013 100644
+index e29b425f744201cc688ec60e16adbcb09d081108..9c40b8d9d5a13164c6a61e12ba17177df6186654 100644
 --- a/crates/controller/src/lib.rs
 +++ b/crates/controller/src/lib.rs
 @@ -4,6 +4,10 @@
@@ -1533,10 +1529,10 @@ index 0000000000000000000000000000000000000000..a7d867cd084282ececdf4b7de4618bc3
 +    }
 +}
 diff --git a/crates/controller/src/routes.rs b/crates/controller/src/routes.rs
-index 54447d35c5215a4e84f39d14a4080a7eaeef0e43..ae4d0da6569afcbcc014e7a6ade7784ecab7d5b3 100644
+index 160f908132b1047f6b2e331f9d340e2adafaa1f0..d43d97141384b12104fa61dacee571349e0ab230 100644
 --- a/crates/controller/src/routes.rs
 +++ b/crates/controller/src/routes.rs
-@@ -504,7 +504,7 @@ impl Routes {
+@@ -508,7 +508,7 @@ impl Routes {
                  Err(err) => error(StatusCode::SERVICE_UNAVAILABLE, &err.message),
              },
              (&Method::PATCH, []) => self.patch(request).await,
@@ -1545,7 +1541,7 @@ index 54447d35c5215a4e84f39d14a4080a7eaeef0e43..ae4d0da6569afcbcc014e7a6ade7784e
              (&Method::POST, ["geo"]) => self.update_geo().await,
              _ => method_not_allowed(),
          }
-@@ -535,14 +535,14 @@ impl Routes {
+@@ -539,14 +539,14 @@ impl Routes {
  
      /// `configs.go:405-454`. A host owns the profile, so only a core running on
      /// its own reloads one; mihomo's embedded builds refuse this the same way.
@@ -1563,10 +1559,10 @@ index 54447d35c5215a4e84f39d14a4080a7eaeef0e43..ae4d0da6569afcbcc014e7a6ade7784e
              return bad_request();
          };
 diff --git a/crates/engine/src/dns_server.rs b/crates/engine/src/dns_server.rs
-index d786dfe6e969ca2c9cb4d69ec62957cee0b9650f..f150e7423acf9e385fe9f4da8c52c6a859ff5c23 100644
+index 2012c82fc57e771251111a7c79e6788792fffa41..b9e41928f4822950fc922ceeca9859f0d533841b 100644
 --- a/crates/engine/src/dns_server.rs
 +++ b/crates/engine/src/dns_server.rs
-@@ -83,6 +83,8 @@ fn first_bound<T>(
+@@ -80,6 +80,8 @@ fn first_bound<T>(
      }
  }
  
@@ -1575,7 +1571,7 @@ index d786dfe6e969ca2c9cb4d69ec62957cee0b9650f..f150e7423acf9e385fe9f4da8c52c6a8
  impl DnsServer {
      pub fn start(
          address: &str,
-@@ -91,6 +93,11 @@ impl DnsServer {
+@@ -88,6 +90,11 @@ impl DnsServer {
          tasks: &Tasks,
          endpoint: Endpoint,
      ) -> io::Result<Self> {
@@ -1587,7 +1583,7 @@ index d786dfe6e969ca2c9cb4d69ec62957cee0b9650f..f150e7423acf9e385fe9f4da8c52c6a8
          let addr = listen_address(address).ok_or(io::ErrorKind::InvalidInput)?;
          let _runtime = tasks.enter();
          let (addr, udp, tcp) = first_bound(addr, |addr| {
-@@ -104,6 +111,18 @@ impl DnsServer {
+@@ -101,6 +108,18 @@ impl DnsServer {
              ))
          })?;
  
@@ -1606,7 +1602,7 @@ index d786dfe6e969ca2c9cb4d69ec62957cee0b9650f..f150e7423acf9e385fe9f4da8c52c6a8
          // A new runtime can already be looking names up while the old listener is serving.
          endpoint.0.store((addr.port() != 0).then(|| Arc::new(addr)));
          let config = Arc::new(ArcSwap::new(config));
-@@ -111,14 +130,14 @@ impl DnsServer {
+@@ -108,14 +127,14 @@ impl DnsServer {
          let (tasks, serving) = tasks.child_scope(stop.clone());
          tasks.spawn(serve_udp(Arc::new(udp), config.clone(), tasks.clone()));
          tasks.spawn(serve_tcp(tcp, stop.clone(), config.clone(), tasks.clone()));
@@ -1624,10 +1620,10 @@ index d786dfe6e969ca2c9cb4d69ec62957cee0b9650f..f150e7423acf9e385fe9f4da8c52c6a8
  
      /// Returns once the accept loops and every answer in flight have let go of the sockets.
 diff --git a/crates/engine/src/engine.rs b/crates/engine/src/engine.rs
-index efbe789db7355be0d45b06f73dafc9a19a472c6e..3721f4f0b8b8e62ed30c45118623720e380d3319 100644
+index c0d34327f358361b47506968e5cee8d99d48aac2..4bebede5442d7ca9009b53353fc732b034682b40 100644
 --- a/crates/engine/src/engine.rs
 +++ b/crates/engine/src/engine.rs
-@@ -183,6 +183,7 @@ struct RuntimeSettings {
+@@ -189,6 +189,7 @@ struct RuntimeSettings {
      system_dns: Option<Vec<SocketAddr>>,
      /// True while the external controller is configured; gates per-rule stats allocation.
      rule_stats: bool,
@@ -1636,10 +1632,10 @@ index efbe789db7355be0d45b06f73dafc9a19a472c6e..3721f4f0b8b8e62ed30c45118623720e
  
  /// What only the holder of the config guard reaches.
 diff --git a/crates/engine/src/engine/install.rs b/crates/engine/src/engine/install.rs
-index fb101b0746dd1754bc72576d2c0430c9e43b9352..ae0fc7d0919e3a708e72ac1083cb50bfe265bf39 100644
+index 44d0ea2f364398a8a9beaa845782e55fdbbbb6f9..e78781f571ffd60c676ad1177799a39fbf365a71 100644
 --- a/crates/engine/src/engine/install.rs
 +++ b/crates/engine/src/engine/install.rs
-@@ -42,6 +42,8 @@ struct Saved {
+@@ -44,6 +44,8 @@ struct Saved {
  }
  
  struct Steps {
@@ -1648,7 +1644,7 @@ index fb101b0746dd1754bc72576d2c0430c9e43b9352..ae0fc7d0919e3a708e72ac1083cb50bf
      mesh: concord_mesh::MeshPlan,
      watchdog: WatchdogPlan,
      /// Held until the config is announced, so no pick is saved onto the target it replaces.
-@@ -50,6 +52,7 @@ struct Steps {
+@@ -52,6 +54,7 @@ struct Steps {
  }
  
  struct Live {
@@ -1656,7 +1652,7 @@ index fb101b0746dd1754bc72576d2c0430c9e43b9352..ae0fc7d0919e3a708e72ac1083cb50bf
      state: OwnedMutexGuard<Exclusive>,
      home: Arc<HomeDir>,
      selections: Arc<SelectionStore>,
-@@ -88,9 +91,19 @@ impl Prepared {
+@@ -91,6 +94,14 @@ impl Prepared {
              Some(held) => held,
              None => engine.config.target.clone().lock_owned().await,
          };
@@ -1668,7 +1664,11 @@ index fb101b0746dd1754bc72576d2c0430c9e43b9352..ae0fc7d0919e3a708e72ac1083cb50bf
 +        } else {
 +            (Default::default(), None)
 +        };
-         let save = std::mem::replace(&mut self.save, Save::Nothing);
+         let mut save = std::mem::replace(&mut self.save, Save::Nothing);
+         if let (Some(target), Save::Header(header)) = (&mut self.target, &mut save) {
+             target.go_on_from(accepted.as_ref(), self.selection_seq);
+@@ -99,6 +110,8 @@ impl Prepared {
+         }
          let durable = write_save(&self.home, save).await?;
          Ok(Steps {
 +            ports,
@@ -1676,7 +1676,7 @@ index fb101b0746dd1754bc72576d2c0430c9e43b9352..ae0fc7d0919e3a708e72ac1083cb50bf
              mesh,
              watchdog,
              accepted,
-@@ -140,7 +153,7 @@ impl Saved {
+@@ -148,7 +161,7 @@ impl Saved {
          let applied = applied.as_ref().expect("applied installed in commit");
          // Before the announcement, after which a credential or port it drops admits no one.
          engine.env.tunnel.set_status(TunnelStatus::Running);
@@ -1685,7 +1685,7 @@ index fb101b0746dd1754bc72576d2c0430c9e43b9352..ae0fc7d0919e3a708e72ac1083cb50bf
          if let Some(on_committed) = setup.on_committed {
              on_committed(Outcome::Installed {
                  general: &applied.general,
-@@ -152,6 +165,7 @@ impl Saved {
+@@ -160,6 +173,7 @@ impl Saved {
          drop(changes);
          drop(steps.accepted);
          Live {
@@ -1693,7 +1693,7 @@ index fb101b0746dd1754bc72576d2c0430c9e43b9352..ae0fc7d0919e3a708e72ac1083cb50bf
              state,
              home: setup.home,
              selections: setup.selections,
-@@ -181,7 +195,7 @@ impl Live {
+@@ -190,7 +204,7 @@ impl Live {
          // Before the old saver is told to stop: a query the old resolver took after the last
          // snapshot would hand out an address no file holds.
          let (address, mark) = (&applied.dns_listen, applied.dns_listen_mark);
@@ -1702,15 +1702,15 @@ index fb101b0746dd1754bc72576d2c0430c9e43b9352..ae0fc7d0919e3a708e72ac1083cb50bf
          if engine.is_running() {
              engine.reconcile_tun(&mut state.tun, applied).await;
          }
-@@ -274,7 +288,7 @@ impl Engine {
+@@ -301,7 +315,7 @@ impl Engine {
          if let Some(servers) = settings.system_dns.clone() {
              runtime.dns.set_system_servers(servers);
          }
 -        runtime.program.set_stats_enabled(settings.rule_stats);
 +        runtime.program.set_stats_enabled(settings.rule_stats || settings.additional_rule_stats);
+         // Before the first flow, so none finds the node it takes about to close its connection.
+         runtime.keep_referenced();
          self.env.tunnel.install(runtime.clone());
-     }
- }
 diff --git a/crates/engine/src/engine/listeners.rs b/crates/engine/src/engine/listeners.rs
 index 00e04371fd214005a076fbac08887214042cfa32..1d0edac3934ae7365955a7fd695324bb0f3ee3c3 100644
 --- a/crates/engine/src/engine/listeners.rs
@@ -1814,7 +1814,7 @@ index 00e04371fd214005a076fbac08887214042cfa32..1d0edac3934ae7365955a7fd695324bb
                  tracing::info!("DNS server listening at: {address}");
                  self.server = Some(started);
 diff --git a/crates/engine/src/engine/reconcile.rs b/crates/engine/src/engine/reconcile.rs
-index 36d45293b5afa650671bfda022db986a2071033e..21666e0decc3c75e63f8ab6d0345f21b12ac9e2f 100644
+index 1dda9f07b1d356c75dd7dd2715b63718fd3f6594..5a8810b327e98c90c9decd2f8bff6ed5d9fbcfe8 100644
 --- a/crates/engine/src/engine/reconcile.rs
 +++ b/crates/engine/src/engine/reconcile.rs
 @@ -56,6 +56,10 @@ impl Engine {
@@ -1838,10 +1838,10 @@ index 36d45293b5afa650671bfda022db986a2071033e..21666e0decc3c75e63f8ab6d0345f21b
      }
  
 diff --git a/crates/engine/src/engine/setup.rs b/crates/engine/src/engine/setup.rs
-index f3ade74a1460293dc55098ff51252061ef333c3f..ae30ff2a866d14b0780b6d0dded5f591df5cd0a9 100644
+index a44b80a73597bb7ec53bc07a05f76a0774c5a37c..3de641e8d19f7e00a5b9631580173e1c18629abc 100644
 --- a/crates/engine/src/engine/setup.rs
 +++ b/crates/engine/src/engine/setup.rs
-@@ -167,6 +167,7 @@ impl Engine {
+@@ -169,6 +169,7 @@ impl Engine {
          shape(&mut built, standalone, previous, keep);
          plan.accept.listen(&mut built.applied, !accepted, previous);
          let applied = &built.applied;
@@ -1850,7 +1850,7 @@ index f3ade74a1460293dc55098ff51252061ef333c3f..ae30ff2a866d14b0780b6d0dded5f591
          peer_ports::refuse_own_ports(applied, controller, state.listeners.system_proxy())?;
          #[cfg(any(test, feature = "test-support"))]
 diff --git a/crates/engine/src/engine/tun.rs b/crates/engine/src/engine/tun.rs
-index c05917de9260f8457908f2318ef8ac3a1e986fdd..77f96f9d1a5a3a9eb37fe9d6d9004ee92672723c 100644
+index ede82686bcb8d6723e9754b1937f33468822bafb..cdb934115fc291da5fa4d4c61db0112a5bf6c5ce 100644
 --- a/crates/engine/src/engine/tun.rs
 +++ b/crates/engine/src/engine/tun.rs
 @@ -16,7 +16,6 @@ use tokio_util::task::AbortOnDropHandle;
@@ -1900,7 +1900,7 @@ index c05917de9260f8457908f2318ef8ac3a1e986fdd..77f96f9d1a5a3a9eb37fe9d6d9004ee9
          &self,
          options: &TunOptions,
 diff --git a/crates/engine/src/engine/update.rs b/crates/engine/src/engine/update.rs
-index 586ff122a3d92af98438bf11749db0854ba97046..ef24aa81d95c479d0fd54ff7af9bac14665f4d91 100644
+index 898787b83264ca96b9af27322d93a76b7c67b336..9f840dc8ad28660043643eeeea256f818c3ebdd3 100644
 --- a/crates/engine/src/engine/update.rs
 +++ b/crates/engine/src/engine/update.rs
 @@ -167,6 +167,23 @@ impl Engine {
@@ -1944,7 +1944,7 @@ index 586ff122a3d92af98438bf11749db0854ba97046..ef24aa81d95c479d0fd54ff7af9bac14
      ) -> u64 {
          let old = state.applied.as_ref().expect("checked before hand-over");
          let before = self.settings(old);
-@@ -216,8 +234,10 @@ impl Engine {
+@@ -244,8 +262,10 @@ impl Engine {
              Some(options) => self.patch_options(options, &next),
              None => self.sync_watchdog(&next),
          }
@@ -1955,22 +1955,22 @@ index 586ff122a3d92af98438bf11749db0854ba97046..ef24aa81d95c479d0fd54ff7af9bac14
 +            self.reconcile_tun(&mut state.tun, &next).await;
 +        }
          // The fault is the service's to report; what was asked for stays saved.
-         let tun_on = request.general.tun.as_ref().is_some_and(|tun| tun.enable);
+         let tun_on = tun.as_ref().is_some_and(|tun| tun.enable);
          if tun_on && self.tun_fault().is_some() {
 diff --git a/crates/engine/src/engine/views.rs b/crates/engine/src/engine/views.rs
-index 9bf4f448c7b9b45c9bb689580790a11859a71366..c6a30d9d55576b1b5b55447b44b6f65b765097f3 100644
+index b5988279a526ee1d4095a19488a4b415ec467bda..ff4bb0b337fa4c896958405749b2728ed6c7d7f6 100644
 --- a/crates/engine/src/engine/views.rs
 +++ b/crates/engine/src/engine/views.rs
-@@ -11,7 +11,7 @@ use crate::faults::ServiceFault;
+@@ -12,7 +12,7 @@ use crate::faults::ServiceFault;
  use crate::lan;
  use crate::probe::{OutboundIpResult, ServiceItem};
  use crate::views::{
--    Capabilities, Features, GeneralView, MemoryDetail, MemoryStats, RuleView, TunView, WarningView,
-+    Capabilities, Features, GeneralView, InterceptListener, ListenerHealth, MemoryDetail, MemoryStats, RuleView, TunView, WarningView,
+-    Capabilities, Features, GeneralView, ListedRule, MemoryDetail, MemoryStats, RuleView, TunView,
++    Capabilities, Features, GeneralView, InterceptListener, ListedRule, ListenerHealth, MemoryDetail, MemoryStats, RuleView, TunView,
+     WarningView,
  };
  
- impl Engine {
-@@ -192,8 +192,18 @@ impl Engine {
+@@ -218,8 +218,18 @@ impl Engine {
      }
  
      pub fn set_rule_stats_enabled(&self, enabled: bool) {
@@ -1990,7 +1990,7 @@ index 9bf4f448c7b9b45c9bb689580790a11859a71366..c6a30d9d55576b1b5b55447b44b6f65b
          let moved = self
              .runtime()
              .is_some_and(|runtime| runtime.program.set_stats_enabled(enabled));
-@@ -225,6 +235,59 @@ impl Engine {
+@@ -251,6 +261,59 @@ impl Engine {
          self.status.faults()
      }
  
@@ -2051,7 +2051,7 @@ index 9bf4f448c7b9b45c9bb689580790a11859a71366..c6a30d9d55576b1b5b55447b44b6f65b
          self.status.services.tun()
      }
 diff --git a/crates/engine/src/views.rs b/crates/engine/src/views.rs
-index df27be25f3857a7aa22a272a10e6b0a114b579fa..52e6c44249da669e84ce0ad23813586d0636db83 100644
+index 7218ae5cdde08033ab2a2b5d6308936e80aa8814..67df36fece6e9ebe89aeaaca7e101a0cc397ec32 100644
 --- a/crates/engine/src/views.rs
 +++ b/crates/engine/src/views.rs
 @@ -8,8 +8,20 @@ use concord_config::{Level, Platform, Profile};
@@ -2076,23 +2076,23 @@ index df27be25f3857a7aa22a272a10e6b0a114b579fa..52e6c44249da669e84ce0ad23813586d
  pub struct MemoryStats {
      pub rss: u64,
 diff --git a/crates/inbound/src/lib.rs b/crates/inbound/src/lib.rs
-index 70d1811f0c246eaf7811d3b12b574a9b1db3f2f8..f5e09d0bdff8e32bb340a362d3b3a2ef740b3aca 100644
+index a3672dabea3d82b7564d946001f7b5b678ced3fe..bcfb00ac047309dd0c07151ce769fe4d205681dd 100644
 --- a/crates/inbound/src/lib.rs
 +++ b/crates/inbound/src/lib.rs
 @@ -23,7 +23,7 @@ use std::io;
  pub use concord_common::serve::Protocol;
  pub use ctx::{TlsDialer, TlsFuture};
- pub use listener::{HeldPort, ListenerId, NamedListener, ProxyAuth, Service, held_ports};
--pub use listeners::{Bound, Listeners};
-+pub use listeners::{Bound, InterceptListener, Listeners, ReservedPorts};
+ pub use listener::{HeldPort, ListenerId, NamedListener, ProxyAuth, Service, Settings, held_ports};
+-pub use listeners::Listeners;
++pub use listeners::{InterceptListener, Listeners, ReservedPorts};
  pub use spec::{ListenSpec, parse_credential};
  pub use transparent::{PlatformTransparent, TproxyDatagram, Transparent};
  
 diff --git a/crates/inbound/src/listeners.rs b/crates/inbound/src/listeners.rs
-index 367f72c35d52a92f840ba47d21d7987899daeea1..3428a0f559262700293ee8ad1380891b80b13f3e 100644
+index 997346843b25a9c4388390f55d46f6a4d86688c9..6cdc2073142cefa151113d95943e6f97bf9fa883 100644
 --- a/crates/inbound/src/listeners.rs
 +++ b/crates/inbound/src/listeners.rs
-@@ -41,7 +41,20 @@ struct PortKey {
+@@ -38,7 +38,20 @@ struct PortKey {
      speaks: Speaks,
  }
  
@@ -2113,7 +2113,7 @@ index 367f72c35d52a92f840ba47d21d7987899daeea1..3428a0f559262700293ee8ad1380891b
      key: PortKey,
      local: SocketAddr,
      slot: Arc<Slot>,
-@@ -159,7 +172,54 @@ pub struct Listeners {
+@@ -173,7 +186,54 @@ pub struct Listeners {
      running: Arc<Mutex<HashMap<ListenerId, Vec<Port>>>>,
  }
  
@@ -2168,7 +2168,7 @@ index 367f72c35d52a92f840ba47d21d7987899daeea1..3428a0f559262700293ee8ad1380891b
      pub fn new(platform: Arc<dyn Platform>, transparent: Arc<dyn Transparent>) -> Self {
          let ceiling = concord_platform::fd_pressure_ceiling().unwrap_or(u64::MAX);
          Listeners {
-@@ -204,6 +264,51 @@ impl Listeners {
+@@ -207,6 +267,51 @@ impl Listeners {
          handler: Arc<dyn FlowHandler>,
          tls: Option<Arc<dyn TlsDialer>>,
          tasks: Tasks,
@@ -2196,7 +2196,7 @@ index 367f72c35d52a92f840ba47d21d7987899daeea1..3428a0f559262700293ee8ad1380891b
 +                    speaks: want.service.speaks(),
 +                };
 +                if running.get(&want.id).is_some_and(|ports| ports.iter().any(|port| {
-+                    port.key == key && !port.handles.iter().any(JoinHandle::is_finished)
++                    port.key == key && !port.stopped() && !port.handles.iter().any(JoinHandle::is_finished)
 +                })) {
 +                    continue;
 +                }
@@ -2220,7 +2220,7 @@ index 367f72c35d52a92f840ba47d21d7987899daeea1..3428a0f559262700293ee8ad1380891b
      ) -> Vec<ListenError> {
          let snapshot = Arc::new(Snapshot {
              handler,
-@@ -218,7 +323,7 @@ impl Listeners {
+@@ -221,7 +326,7 @@ impl Listeners {
          owner
              .spawn_to_end_join(async move {
                  runtime
@@ -2229,7 +2229,7 @@ index 367f72c35d52a92f840ba47d21d7987899daeea1..3428a0f559262700293ee8ad1380891b
                      .await
              })
              .await
-@@ -304,6 +409,7 @@ impl ListenerRuntime {
+@@ -288,6 +393,7 @@ impl ListenerRuntime {
          snapshot: Arc<Snapshot>,
          tasks: &Tasks,
          mut errors: Vec<ListenError>,
@@ -2237,19 +2237,19 @@ index 367f72c35d52a92f840ba47d21d7987899daeea1..3428a0f559262700293ee8ad1380891b
      ) -> Vec<ListenError> {
          let mut old = std::mem::take(running);
          let mut kept = Vec::new();
-@@ -355,7 +461,10 @@ impl ListenerRuntime {
-         drain_stops(rebinds).await;
+@@ -347,7 +453,10 @@ impl ListenerRuntime {
  
-         for (want, key) in pending {
--            match self.start(&want, key, tasks, &snapshot) {
+         for (want, key, stopped) in pending {
+             let resumed = (stopped.as_ref()).and_then(|port| port.slot.admission(&want.terms));
+-            match self.start(&want, key, tasks, &snapshot, resumed) {
 +            let held = reserved.0.iter()
 +                .position(|(id, k, _)| id == &want.id && *k == key)
 +                .map(|at| reserved.0.swap_remove(at).2);
-+            match self.start(&want, key, tasks, &snapshot, held) {
++            match self.start(&want, key, tasks, &snapshot, resumed, held) {
                  Ok(port) => {
                      tracing::info!("{} proxy listening at: {}", want.label, port.local);
                      running.entry(want.id.clone()).or_default().push(port);
-@@ -407,13 +516,7 @@ impl ListenerRuntime {
+@@ -413,14 +522,7 @@ impl ListenerRuntime {
          })
      }
  
@@ -2259,12 +2259,13 @@ index 367f72c35d52a92f840ba47d21d7987899daeea1..3428a0f559262700293ee8ad1380891b
 -        key: PortKey,
 -        tasks: &Tasks,
 -        snapshot: &Arc<Snapshot>,
+-        resumed: Option<Arc<Admission>>,
 -    ) -> io::Result<Port> {
 +    fn bind_sockets(&self, want: &Want, key: PortKey, strict: bool) -> io::Result<BoundSockets> {
          let PortKey { bind, sockets, .. } = key;
          let tcp = match sockets.tcp {
              Tcp::None => None,
-@@ -427,16 +530,41 @@ impl ListenerRuntime {
+@@ -434,16 +536,42 @@ impl ListenerRuntime {
              _ => None,
          };
          let local = bound_addr(tcp_local, udp.as_ref())?;
@@ -2298,6 +2299,7 @@ index 367f72c35d52a92f840ba47d21d7987899daeea1..3428a0f559262700293ee8ad1380891b
 +        key: PortKey,
 +        tasks: &Tasks,
 +        snapshot: &Arc<Snapshot>,
++        resumed: Option<Arc<Admission>>,
 +        held: Option<BoundSockets>,
 +    ) -> io::Result<Port> {
 +        let bind = key.bind;
@@ -2312,10 +2314,10 @@ index 367f72c35d52a92f840ba47d21d7987899daeea1..3428a0f559262700293ee8ad1380891b
 +                    .only_v6()
 +                    .is_ok_and(|only_v6| !only_v6)
 +            });
-         let live = self.live(want, bind.mark, tasks, snapshot);
          let cancel = tasks.child_token();
-         let slot = Arc::new(Slot::new(live.clone(), cancel.clone()));
-@@ -464,6 +592,7 @@ impl ListenerRuntime {
+         let admission = resumed.unwrap_or_else(|| Admission::new(&want.terms, tasks.child_token()));
+         let live = self.live(want, bind.mark, tasks, snapshot, admission);
+@@ -473,6 +601,7 @@ impl ListenerRuntime {
              handles.push(exit().spawn(tasks, run));
              released
          });
@@ -2323,7 +2325,7 @@ index 367f72c35d52a92f840ba47d21d7987899daeea1..3428a0f559262700293ee8ad1380891b
          if let Some(socket) = transparent_udp {
              let run = crate::tproxy_udp::run(
                  slot.clone(),
-@@ -508,6 +637,8 @@ impl ListenerRuntime {
+@@ -517,6 +646,8 @@ impl ListenerRuntime {
              }));
          }
          Ok(Port {
@@ -2332,7 +2334,7 @@ index 367f72c35d52a92f840ba47d21d7987899daeea1..3428a0f559262700293ee8ad1380891b
              key,
              local,
              slot,
-@@ -955,6 +1086,8 @@ mod tests {
+@@ -999,6 +1130,8 @@ mod tests {
              .unwrap();
          // The cancelled service is gone. Only the external holder has the descriptor.
          let port = Port {
@@ -2341,251 +2343,11 @@ index 367f72c35d52a92f840ba47d21d7987899daeea1..3428a0f559262700293ee8ad1380891b
              key: PortKey {
                  bind: want.binds[0],
                  sockets: Sockets {
-diff --git a/crates/tsnet/go/build.sh b/crates/tsnet/go/build.sh
-index f4d45c1888b0ef6e7f7f26da7c72734d4c720176..134bfd974285083a5b9e9ba775ffc55c161cf856 100755
---- a/crates/tsnet/go/build.sh
-+++ b/crates/tsnet/go/build.sh
-@@ -3,7 +3,8 @@
- # Builds the Tailscale node library for one platform. omit-tags.txt leaves out tailscale features
- # a node used as an outbound never runs, and go.mod pins the module versions. CC names
- # the target's C compiler, which cgo needs for the c-shared runtime glue; GO names the go binary
--# when it is not on PATH; GOARM, GOFLAGS and GOPROXY pass through.
-+# when it is not on PATH; GOARM, GOFLAGS and GOPROXY pass through. Set
-+# CONCORD_TSNET_MUSL=1 with a musl C compiler for the OpenWrt download.
- set -eu
- goos=$1 goarch=$2
- case $goos in
-@@ -22,7 +23,26 @@ want=$(sed -n 's/^toolchain //p' go.mod)
- have=$(GOTOOLCHAIN=local "$go" env GOVERSION)
- [ "$have" = "$want" ] || { echo "build.sh: the Tailscale library is built with $want, not $have" >&2; exit 1; }
- tags=$(tr '\n' ' ' < omit-tags.txt)
--CGO_ENABLED=1 GOOS=$goos GOARCH=$goarch GOTOOLCHAIN=local "$go" build -buildmode=c-shared -trimpath \
-+set --
-+if [ "${CONCORD_TSNET_MUSL:-0}" = 1 ]; then
-+  [ "$goos" = linux ] || { echo "build.sh: the OpenWrt sidecar requires Linux" >&2; exit 1; }
-+  overlay=$(mktemp -d)
-+  trap 'rm -rf "$overlay"' EXIT
-+  root=$(GOTOOLCHAIN=local "$go" env GOROOT)
-+  cache=$(GOTOOLCHAIN=local "$go" env GOMODCACHE)
-+  case "$root/" in
-+    "$cache/"*)
-+      # Go disallows overlays of paths inside the module cache.
-+      ln -s "$root" "$overlay/toolchain"
-+      export GOROOT="$overlay/toolchain"
-+      root=$GOROOT
-+      ;;
-+  esac
-+  python3 openwrt-musl-overlay.py "$root" "$overlay"
-+  set -- -overlay "$overlay/overlay.json"
-+  tags="$tags concord_openwrt_musl"
-+fi
-+CGO_ENABLED=1 GOOS=$goos GOARCH=$goarch GOTOOLCHAIN=local "$go" build "$@" -buildmode=c-shared -trimpath \
-   -buildvcs=false -tags "$tags" -ldflags "-s -w -buildid=" -o "$out/$name" .
- rm -f "$out/${name%.*}.h"
- echo "$out/$name"
-diff --git a/crates/tsnet/go/openwrt-musl-overlay.py b/crates/tsnet/go/openwrt-musl-overlay.py
-new file mode 100644
-index 0000000000000000000000000000000000000000..85554443aaca49ef8fc431857f93853c5c4e9383
---- /dev/null
-+++ b/crates/tsnet/go/openwrt-musl-overlay.py
-@@ -0,0 +1,82 @@
-+"""Adapt the pinned Go runtime to musl's no-argument ELF constructors."""
-+import json
-+import sys
-+from pathlib import Path
-+
-+runtime = Path(sys.argv[1]) / "src" / "runtime"
-+output = Path(sys.argv[2])
-+replacements = {}
-+
-+
-+def replace(filename, transform):
-+    source = runtime / filename
-+    patched = output / filename
-+    patched.write_text(transform(source.read_text()))
-+    replacements[str(source)] = str(patched)
-+
-+
-+def substitute(source, old, new):
-+    if source.count(old) != 1:
-+        raise ValueError(f"Pinned Go runtime layout changed near {old!r}")
-+    return source.replace(old, new, 1)
-+
-+
-+def linux(source):
-+    signature = "func sysargs(argc int32, argv **byte) {\n"
-+    start = source.index(signature) + len(signature)
-+    end = source.index("\t// In some situations", start)
-+    scan = source[start:end].rstrip("\n")
-+    guarded_scan = "\tif argv != nil {\n" + "\n".join(
-+        "\t" + line if line else "" for line in scan.splitlines()
-+    ) + "\n\t}\n"
-+    source = source[:start] + guarded_scan + source[end:]
-+    source = substitute(source, "\tn = read(fd, noescape(unsafe.Pointer(&auxvreadbuf[0]))", "\tn := read(fd, noescape(unsafe.Pointer(&auxvreadbuf[0]))")
-+    return substitute(source, "func goenvs() {\n\tgoenvs_unix()\n}", r'''var procEnviron = []byte("/proc/self/environ\x00")
-+
-+func goenvs() {
-+	if !islibrary || argv != nil {
-+		goenvs_unix()
-+		return
-+	}
-+
-+	fd := open(&procEnviron[0], 0, 0)
-+	if fd < 0 {
-+		return
-+	}
-+	var data []byte
-+	var buf [4096]byte
-+	for {
-+		n := read(fd, noescape(unsafe.Pointer(&buf[0])), int32(len(buf)))
-+		if n <= 0 {
-+			break
-+		}
-+		data = append(data, buf[:n]...)
-+	}
-+	closefd(fd)
-+
-+	start := 0
-+	for i, b := range data {
-+		if b == 0 {
-+			envs = append(envs, string(data[start:i]))
-+			start = i + 1
-+		}
-+	}
-+}''')
-+
-+
-+replace("os_linux.go", linux)
-+replace("runtime1.go", lambda source: substitute(
-+    source, "func args(c int32, v **byte) {\n",
-+    "func args(c int32, v **byte) {\n"
-+    "\tif GOOS == \"linux\" && islibrary {\n"
-+    "\t\tc, v = 0, nil\n"
-+    "\t}\n",
-+))
-+replace("proc.go", lambda source: substitute(
-+    source, "func getGodebugEarly() (string, bool) {\n",
-+    "func getGodebugEarly() (string, bool) {\n"
-+    "\tif GOOS == \"linux\" && islibrary && argv == nil {\n"
-+    "\t\treturn \"\", false\n"
-+    "\t}\n",
-+))
-+(output / "overlay.json").write_text(json.dumps({"Replace": replacements}))
-diff --git a/crates/tsnet/src/dylib.rs b/crates/tsnet/src/dylib.rs
-index 8a927e6025ca0d75885ec18a8f8dddd0b16a02c1..809d70cc7a080d04a7f0cc2b58dedc5cf3a73d9f 100644
---- a/crates/tsnet/src/dylib.rs
-+++ b/crates/tsnet/src/dylib.rs
-@@ -67,8 +67,12 @@ pub(crate) unsafe fn open(
-     path: &Path,
-     pinned: Option<&'static str>,
-     elevated: bool,
-+    preloaded: bool,
- ) -> Result<Opened, LoadError> {
-     let Some(pinned) = pinned else {
-+        if preloaded {
-+            return Err(LoadError::Stage("preloading requires a pinned digest".into()));
-+        }
-         // SAFETY: the caller vouches for `path`.
-         return Ok(match unsafe { libloading::Library::new(path) } {
-             Ok(lib) => Opened::Loaded(lib.into()),
-@@ -80,6 +84,14 @@ pub(crate) unsafe fn open(
-         Err(err) => return Ok(Opened::Missing(format!("{}: {err}", path.display()))),
-     };
-     check(path, &bytes, pinned, elevated)?;
-+    if preloaded {
-+        #[cfg(target_os = "linux")]
-+        return Ok(Opened::Loaded(
-+            libloading::Library::from(libloading::os::unix::Library::this()).into(),
-+        ));
-+        #[cfg(not(target_os = "linux"))]
-+        return Err(LoadError::Stage("preloading requires Linux".into()));
-+    }
-     load(&bytes)
-         .map(Opened::Loaded)
-         .map_err(|err| LoadError::Stage(err.to_string()))
-@@ -390,7 +402,7 @@ mod tests {
-         };
-         let which = |path: &Path, pin: &'static str| {
-             // SAFETY: the library was compiled above from a source with no initialisers.
--            let opened = unsafe { open(path, Some(pin), false) };
-+            let opened = unsafe { open(path, Some(pin), false, false) };
-             let Ok(Opened::Loaded(lib)) = opened else {
-                 panic!("{} did not load", path.display());
-             };
-@@ -415,7 +427,7 @@ mod tests {
-         let pin = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-         for elevated in [false, true] {
-             // SAFETY: the file is no library, so nothing in it can run.
--            let opened = unsafe { open(&path, Some(pin), elevated) };
-+            let opened = unsafe { open(&path, Some(pin), elevated, false) };
-             let Err(LoadError::Mismatch { found, .. }) = opened else {
-                 panic!("the pin was not held against the file");
-             };
-diff --git a/crates/tsnet/src/host.rs b/crates/tsnet/src/host.rs
-index 2b7ee126122d67f4c6aa9774bfb0dba4c2481181..b49af347754c324ca916e8e064ff26ad972ead67 100644
---- a/crates/tsnet/src/host.rs
-+++ b/crates/tsnet/src/host.rs
-@@ -132,6 +132,8 @@ impl Waker {
- 
- #[derive(Debug, thiserror::Error)]
- pub enum LoadError {
-+    #[error("Download and enable Tailscale in Nikki Concord settings before using this outbound")]
-+    OpenWrtComponentUnavailable,
-     #[error(
-         "the Tailscale library {name} was not found ({cause}); a tailscale node needs it next to Concord"
-     )]
-diff --git a/crates/tsnet/src/lib.rs b/crates/tsnet/src/lib.rs
-index 2df06f460694f142ddff79aaa592f7b6b514b61a..5ab8f7d39eb46b75c0578365c2db5ad8abc88a42 100644
---- a/crates/tsnet/src/lib.rs
-+++ b/crates/tsnet/src/lib.rs
-@@ -131,11 +131,14 @@ static LOADED: OnceLock<Result<Library, LoadError>> = OnceLock::new();
- const PINNED: Option<&str> = dylib::pin(option_env!("CONCORD_TSNET_SHA256"));
- 
- /// Elevated, only paths beside the core remain, which on macOS its caller can still redirect.
--fn candidates(elevated: bool) -> Vec<PathBuf> {
-+fn candidates(elevated: bool, explicit: bool) -> Vec<PathBuf> {
-     let mut out = Vec::new();
-     if let Some(path) = std::env::var_os("CONCORD_TSNET_LIB").filter(|_| !elevated) {
-         out.push(PathBuf::from(path));
-     }
-+    if explicit {
-+        return out;
-+    }
-     if let Some(dir) = std::env::current_exe()
-         .ok()
-         .and_then(|exe| exe.parent().map(PathBuf::from))
-@@ -173,10 +176,18 @@ impl Library {
-     fn load() -> Result<Library, LoadError> {
-         let mut causes = Vec::new();
-         let elevated = concord_platform::is_setuid_elevated();
--        let loaded = candidates(elevated).into_iter().find_map(|path| {
-+        let explicit = !elevated
-+            && std::env::var_os("CONCORD_TSNET_EXPLICIT").as_deref() == Some("1".as_ref());
-+        let preloaded = explicit
-+            && std::env::var_os("CONCORD_TSNET_PRELOADED").as_deref() == Some("1".as_ref());
-+        let paths = candidates(elevated, explicit);
-+        if explicit && paths.is_empty() {
-+            return Err(LoadError::OpenWrtComponentUnavailable);
-+        }
-+        let loaded = paths.into_iter().find_map(|path| {
-             // SAFETY: `candidates` gives only the places Concord ships this library to, and
-             // `PINNED` is the hash of the library this build was made with.
--            match unsafe { dylib::open(&path, PINNED, elevated) } {
-+            match unsafe { dylib::open(&path, PINNED, elevated, preloaded) } {
-                 Ok(dylib::Opened::Loaded(lib)) => Some(Library::keep(lib)),
-                 Ok(dylib::Opened::Missing(why)) => {
-                     causes.push(why);
-@@ -753,11 +764,11 @@ mod tests {
- 
-     #[test]
-     fn an_elevated_core_looks_for_the_library_only_beside_itself() {
--        let elevated = candidates(true);
-+        let elevated = candidates(true, false);
-         assert!(!elevated.is_empty());
-         assert!(elevated.iter().all(|path| path.is_absolute()));
-         #[cfg(not(windows))]
--        assert!(candidates(false).contains(&PathBuf::from(LIBRARY_NAME)));
-+        assert!(candidates(false, false).contains(&PathBuf::from(LIBRARY_NAME)));
-     }
- 
-     struct Loaded(Arc<AtomicBool>);
+@@ -1027,6 +1160,7 @@ mod tests {
+             snapshot,
+             &tasks,
+             Vec::new(),
++            ReservedPorts::default(),
+         ));
+         assert!(
+             futures_util::poll!(&mut reload).is_pending(),
