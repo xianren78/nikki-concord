@@ -28,21 +28,15 @@ if not version or arch not in machines:
     raise SystemExit(f"Unsupported package version or architecture in {destination.name}")
 
 core_dir = root / "usr/libexec/nikkic"
-bundled = core_dir / "libconcord_tsnet.so"
-if bundled.exists() or bundled.is_symlink():
-    raise SystemExit("Tailscale is a separate download asset and must not be bundled")
-manifest = core_dir / "tsnet-manifest"
-if manifest.is_file():
-    expected_cpu = "x86_64" if arch == "x86_64" else "aarch64"
-    fields = manifest.read_text().split()
-    if (len(fields) != 4 or fields[:2] != [f"v{version}", expected_cpu]
-            or not re.fullmatch(r"[a-f0-9]{64}", fields[2])
-            or not re.fullmatch(r"[1-9][0-9]{0,7}", fields[3])
-            or int(fields[3]) > 64 * 1024 * 1024):
-        raise SystemExit("Tailscale download metadata does not match the package version and architecture")
-
+for legacy in ("libconcord_tsnet.so", "tsnet-manifest"):
+    if (core_dir / legacy).exists() or (core_dir / legacy).is_symlink():
+        raise SystemExit(f"Unexpected legacy Tailscale component: {legacy}")
 core = root / "usr/libexec/nikkic/concord"
-core_stream = core.open("rb") if core.exists() else gzip.open(core.with_suffix(".gz"), "rb")
+if not core.exists():
+    core = core.with_suffix(".gz")
+with core.open("rb") as payload:
+    compressed = payload.read(2) == b"\x1f\x8b"
+core_stream = gzip.open(core, "rb") if compressed else core.open("rb")
 host_paths = re.compile(
     rb"/(?:Users/[^/\s\x00]+/|home/[^/\s\x00]+/\.(?:cargo|rustup)/"
     rb"|root/\.(?:cargo|rustup)/|(?:private/)?var/folders/|private/tmp/"
@@ -55,6 +49,11 @@ with core_stream as executable, (root / "usr/libexec/nikkic-log").open("rb") as 
         if not header.startswith(b"\x7fELF\x02\x01") or int.from_bytes(header[18:20], "little") != machines[arch]:
             raise SystemExit(f"{name} binary does not match package architecture {arch}")
         binary = stream.read()
+        if name == "Concord":
+            raw_kb = (len(header) + len(binary) + 1023) // 1024
+            runtime_kb = raw_kb if compressed else 0
+            digest = hashlib.sha256(header)
+            digest.update(binary)
         if os.fsencode(Path.home()) + b"/" in binary or host_paths.search(binary):
             raise SystemExit(f"{name} contains host paths. Rebuild with source path remapping before packaging.")
 
@@ -80,6 +79,13 @@ installed_size = sum(p.stat().st_size for p in root.rglob("*") if not p.is_symli
 pkgdesc = "Nikki Concord - LuCI service with the Concord core"
 project = Path(__file__).resolve().parent
 hook = (project / "files/post-install.sh").read_bytes()
+# Keep the estimate in both control archives, readable before unpacking any payload.
+# Allow a 4 KiB block per directory/link and round each file separately.
+payload_kb = sum(
+    4 if p.is_symlink() or p.is_dir() else 4 * ((p.stat().st_size + 4095) // 4096)
+    for p in root.rglob("*")
+)
+hook += f"\n# nikkic-space-v1 {payload_kb} {runtime_kb} {digest.hexdigest()} {raw_kb}\n".encode()
 firewall = (project / "files/firewall-register.sh").read_bytes()
 
 

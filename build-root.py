@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Stage the separate OpenWrt package from Nikki v1.26.2."""
 import argparse
+import os
 import gzip
 import hashlib
 import json
-import os
 import re
 import shutil
-import struct
 import subprocess
 import tempfile
 from pathlib import Path
@@ -16,20 +15,13 @@ from zipfile import ZipFile
 project = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("root", type=Path)
-parser.add_argument("--direct-core", action="store_true", help="Install an executable core for persistent storage")
+parser.add_argument("--direct-core", action="store_true", help="Install an uncompressed executable core to flash")
+parser.add_argument("--compressed-core", action="store_true", help="Install the gzip-compressed core and decompress to RAM on startup (default)")
 parser.add_argument("--cpu", choices=("aarch64", "x86_64"), default="aarch64", help="CPU for the package's executables")
 parser.add_argument("--core", type=Path, default=project / "build/concord.gz", help="Gzip-compressed Concord executable")
-parser.add_argument("--tsnet", type=Path, help="Tailscale shared library to publish separately")
-parser.add_argument("--tsnet-assets", type=Path, help="Directory for the standalone Tailscale download asset")
-parser.add_argument("--release-version", help="Package version for the Tailscale download manifest")
 args = parser.parse_args()
-if args.tsnet is not None:
-    if args.tsnet_assets is None or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-r[0-9]+)?", args.release_version or ""):
-        parser.error("--tsnet requires --tsnet-assets and a valid --release-version")
-    if args.tsnet_assets.resolve().is_relative_to(args.root.resolve()):
-        parser.error("--tsnet-assets must be outside the package staging directory")
-elif args.tsnet_assets is not None or args.release_version is not None:
-    parser.error("--tsnet-assets and --release-version require --tsnet")
+if args.direct_core and args.compressed_core:
+    parser.error("--direct-core and --compressed-core cannot be used together")
 root = args.root.resolve()
 if root.exists():
     raise SystemExit(f"Destination already exists: {root}")
@@ -486,12 +478,20 @@ sync_service_crontab() (
     fi
     load_activation_uci || return 1
     local scheduled_restart scheduled_restart_cron log_scheduled_clear log_scheduled_clear_cron
+    local core_only proxy_enabled bypass_cn bypass_cn6 cn_sync=0
     config_get_bool scheduled_restart "config" "scheduled_restart" 0
     config_get scheduled_restart_cron "config" "scheduled_restart_cron"
+    config_get_bool core_only "config" "core_only" 0
+    config_get_bool proxy_enabled "proxy" "enabled" 0
+    config_get_bool bypass_cn "proxy" "bypass_china_mainland_ip" 0
+    config_get_bool bypass_cn6 "proxy" "bypass_china_mainland_ip6" 0
     config_get_bool log_scheduled_clear "log" "scheduled_clear" 0
     config_get log_scheduled_clear_cron "log" "scheduled_clear_cron"
+    if [ "$core_only" = 0 ] && [ "$proxy_enabled" = 1 ] && { [ "$bypass_cn" = 1 ] || [ "$bypass_cn6" = 1 ]; }; then
+        cn_sync=1
+    fi
     . "$SH_DIR/cron.sh" || return 1
-    nikkic_service_crontab "$scheduled_restart" "$scheduled_restart_cron" "$log_scheduled_clear" "$log_scheduled_clear_cron"
+    nikkic_service_crontab "$scheduled_restart" "$scheduled_restart_cron" "$log_scheduled_clear" "$log_scheduled_clear_cron" "$cn_sync"
 )
 
 derived_fake_ip6_range() {
@@ -1188,12 +1188,17 @@ prepare_service_profile() (
     trap publish_config_check EXIT
     [ -n "$validation_input" ] || "$SH_DIR/first-boot.sh" || return 1
     config_load nikkic
-    local profile core_only proxy_ipv6_prefer force_restart
+    local profile core_only proxy_ipv6_prefer force_restart bypass_cn4 bypass_cn6 bypass_cn_domain=0
     config_get profile "config" "profile"
     config_get_bool core_only "config" "core_only" 0
     config_get_bool proxy_ipv6_prefer "mixin" "proxy_ipv6_prefer" 0
     config_get_bool force_restart "procd" "force_restart" 0
+    config_get_bool bypass_cn4 "proxy" "bypass_china_mainland_ip" 0
+    config_get_bool bypass_cn6 "proxy" "bypass_china_mainland_ip6" 0
 """ + settings + """
+    if [ "$proxy_enabled" = 1 ] && [ "$core_only" = 0 ] && { [ "$bypass_cn4" = 1 ] || [ "$bypass_cn6" = 1 ]; }; then
+        bypass_cn_domain=1
+    fi
     if [ -z "$validation_input" ] && [ "$proxy_enabled" = 1 ] && [ "$core_only" = 0 ] && host_has_nikki; then
         reject_profile "Disable the existing Nikki before enabling transparent proxying."
         return 1
@@ -1204,6 +1209,7 @@ prepare_service_profile() (
     host_has_nikki && parallel=1
     local check_status=0
     NIKKIC_PROXY_TCP_IPV6_PREFER="$proxy_ipv6_prefer" \\
+        NIKKIC_BYPASS_CN_DOMAIN="$bypass_cn_domain" \\
         NIKKIC_PARALLEL="$parallel" NIKKIC_PUBLISHED_RUN="$RUN_DIR" "$PROG" -d "$candidate" --prepare 2>&1 |
         "$LOG_WRITER" "$CORE_LOG_PATH" || check_status=$?
     if [ "$check_status" != 0 ]; then
@@ -1237,6 +1243,17 @@ prepare_service_profile() (
     # A private copy of the applied UCI lets rollback restore the previous procd and firewall settings.
     uci -q export nikkic | sed '/^package /d' > "$candidate/uci/nikkic_activation" || return 1
     compute_snapshot_fingerprints "$candidate" || rm -rf "$candidate/fp"
+    # Only switch storage after all candidate and parallel-port checks passed.
+    local core_storage installed_storage=ram
+    config_get core_storage "procd" "core_storage"
+    [ ! -x /usr/libexec/nikkic/concord ] || installed_storage=flash
+    if [ -n "$core_storage" ] && [ "$core_storage" != "$installed_storage" ]; then
+        if ! NIKKIC_CORE_STORAGE="$core_storage" "$PROG" -d "$candidate" --set-storage; then
+            reject_profile "Could not switch core storage. Check flash and RAM space."
+            return 1
+        fi
+        [ "$activate" != auto ] || activate=restart
+    fi
     if [ "$activate" = auto ]; then
         activate=$(classify_service_reload "$RUN_DIR/.profile" "$candidate")
     fi
@@ -1868,8 +1885,15 @@ init = (init[:start] + f"SUBSCRIPTION_DIRECT_GID={subscription_direct_gid}\n"
 put("etc/nikkic/ucode/subscription-metadata.uc", project / "files/subscription-metadata.uc")
 start = init.index("\t# cron\n") + len("\t# cron\n")
 end = init.index("\t# set started flag\n", start)
-init = init[:start] + """\t. "$SH_DIR/cron.sh" || return 1
-\tnikkic_service_crontab "$scheduled_restart" "$scheduled_restart_cron" "$log_scheduled_clear" "$log_scheduled_clear_cron" || return 1
+init = init[:start] + """\tlocal cn_proxy_enabled cn_bypass4 cn_bypass6 cn_sync=0
+\tconfig_get_bool cn_proxy_enabled "proxy" "enabled" 0
+\tconfig_get_bool cn_bypass4 "proxy" "bypass_china_mainland_ip" 0
+\tconfig_get_bool cn_bypass6 "proxy" "bypass_china_mainland_ip6" 0
+\tif [ "$core_only" = 0 ] && [ "$cn_proxy_enabled" = 1 ] && { [ "$cn_bypass4" = 1 ] || [ "$cn_bypass6" = 1 ]; }; then
+\t\tcn_sync=1
+\tfi
+\t. "$SH_DIR/cron.sh" || return 1
+\tnikkic_service_crontab "$scheduled_restart" "$scheduled_restart_cron" "$log_scheduled_clear" "$log_scheduled_clear_cron" "$cn_sync" || return 1
 """ + init[end:]
 start = init.index("\t# delete cron\n") + len("\t# delete cron\n")
 end = init.index("\n}", start)
@@ -1878,7 +1902,7 @@ init = init[:start] + """\t. "$SH_DIR/cron.sh" || return 1
 put("etc/init.d/nikkic", init, 0o755)
 put("etc/nikkic/scripts/cron.sh", project / "files/cron.sh")
 
-for name in ("geoip_cn.nft", "geoip6_cn.nft"):
+for name in ("geoip_cn.nft", "geoip6_cn.nft", "geosite_cn.mrs"):
     put(f"usr/share/nikkic/cn-bypass/{name}", project / "files/cn-bypass" / name)
 
 for directory in ("scripts", "ucode"):
@@ -2003,13 +2027,12 @@ put("etc/nikkic/scripts/firewall_include.sh", project / "files/firewall-include.
 keep = renamed((upstream / "nikki.upgrade").read_text()).replace("/run/providers/", "/run/core/providers/")
 put(
     "lib/upgrade/keep.d/nikkic",
-    keep + "/etc/nikkic/run/core/rules/\n/etc/nikkic/run/core/proxies/\n/etc/nikkic/run/core/fake-ip.cache\n/etc/nikkic/run/core/fake-ip6.cache\n/etc/nikkic/run/core/selected.bin\n/etc/nikkic/run/selections.json\n/etc/nikkic/tsnet/enabled\n/etc/nikkic/cn-bypass/\n",
+    keep + "/etc/nikkic/run/core/rules/\n/etc/nikkic/run/core/proxies/\n/etc/nikkic/run/core/fake-ip.cache\n/etc/nikkic/run/core/fake-ip6.cache\n/etc/nikkic/run/core/selected.bin\n/etc/nikkic/run/selections.json\n/etc/nikkic/cn-bypass/\n",
 )
 put("etc/nikkic/scripts/core.sh", project / "files/core.sh", 0o755)
 put("etc/nikkic/scripts/health.sh", project / "files/health.sh", 0o755)
 put("etc/nikkic/scripts/update-dashboard.sh", project / "files/update-dashboard.sh", 0o755)
 put("etc/nikkic/scripts/upgrade.sh", project / "files/upgrade.sh", 0o755)
-put("etc/nikkic/scripts/tailscale.sh", project / "files/tailscale.sh", 0o755)
 put("etc/nikkic/scripts/cn-bypass.sh", project / "files/cn-bypass.sh", 0o755)
 core = args.core
 core_dir = "usr/libexec/nikkic"
@@ -2017,53 +2040,9 @@ binary = gzip.decompress(core.read_bytes())
 if args.direct_core:
     put(f"{core_dir}/concord", binary, 0o755)
 else:
-    put(f"{core_dir}/concord.gz", core)
+    put(f"{core_dir}/concord", core)
+put(f"{core_dir}/core-size", str(len(binary)) + "\n")
 put(f"{core_dir}/core-revision", hashlib.sha256(binary).hexdigest() + "\n")
-if args.tsnet is not None:
-    library = args.tsnet.read_bytes()
-    if b"concord_openwrt_musl" not in library:
-        raise SystemExit("Build the Tailscale download with CONCORD_TSNET_MUSL=1")
-    machine = {"aarch64": 183, "x86_64": 62}[args.cpu]
-    if (not library.startswith(b"\x7fELF\x02\x01")
-            or int.from_bytes(library[16:18], "little") != 3
-            or int.from_bytes(library[18:20], "little") != machine):
-        raise SystemExit(f"Tailscale library is not a shared ELF for {args.cpu}")
-    if (len(binary) < 64 or not binary.startswith(b"\x7fELF\x02\x01")
-            or int.from_bytes(binary[18:20], "little") != machine):
-        raise SystemExit("The Tailscale library requires a dynamic musl Concord executable")
-    phoff, = struct.unpack_from("<Q", binary, 32)
-    phsize, phnum = struct.unpack_from("<HH", binary, 54)
-    if phsize < 56 or phoff + phsize * phnum > len(binary):
-        raise SystemExit("The Tailscale library requires a dynamic musl Concord executable")
-    interpreters = []
-    for i in range(phnum):
-        kind, _, offset, _, _, size = struct.unpack_from("<IIQQQQ", binary, phoff + i * phsize)
-        if kind == 3:
-            interpreters.append(binary[offset:offset + size])
-    expected_interpreter = f"/lib/ld-musl-{args.cpu}.so.1\0".encode("ascii")
-    if interpreters != [expected_interpreter]:
-        raise SystemExit("The Tailscale library requires a dynamic musl Concord executable")
-    digest = hashlib.sha256(library).hexdigest()
-    if digest.encode("ascii") not in binary:
-        raise SystemExit("Compile Concord with CONCORD_TSNET_SHA256 set to this library's SHA-256")
-    if len(library) > 64 * 1024 * 1024:
-        raise SystemExit("Tailscale library exceeds the download limit")
-    asset = args.tsnet_assets / f"libconcord_tsnet-{args.cpu}-{digest}.so"
-    asset.parent.mkdir(parents=True, exist_ok=True)
-    if asset.exists():
-        if asset.read_bytes() != library:
-            raise SystemExit(f"Tailscale asset does not match its digest: {asset}")
-    else:
-        with tempfile.NamedTemporaryFile(dir=asset.parent, delete=False) as output:
-            pending_asset = Path(output.name)
-            try:
-                output.write(library)
-                output.close()
-                pending_asset.chmod(0o644)
-                os.replace(pending_asset, asset)
-            finally:
-                pending_asset.unlink(missing_ok=True)
-    put(f"{core_dir}/tsnet-manifest", f"v{args.release_version} {args.cpu} {digest} {len(library)}\n")
 put("usr/libexec/nikkic/core-version", os.environ.get("CORE_VERSION", "0.1.1") + "\n")
 zig = shutil.which("zig")
 if zig is None:
@@ -2231,26 +2210,6 @@ function read_command(command, limit) {
     return pipe.close() == 0 && output && length(output) <= limit ? output : null;
 }
 
-function cn_bypass_command(command) {
-    const result = read_command('/etc/nikkic/scripts/cn-bypass.sh ' + command, 1024);
-    try {
-        if (result) {
-            const info = json(result);
-            info.ok = true;
-            return info;
-        }
-    } catch (error) {}
-    return { ok: false };
-}
-
-function tailscale_command(action) {
-    const result = read_command('/etc/nikkic/scripts/tailscale.sh ' + action, 1024);
-    try {
-        if (result) return json(result);
-    } catch (error) {}
-    return { state: 'storage_failed' };
-}
-
 function profile_digest(input) {
     const hash = read_command('sha256sum < ' + input, 96);
     return hash ? match(hash, /^([0-9a-f]{64}) /)?.[1] : null;
@@ -2369,13 +2328,13 @@ const methods = {
             for (let d in dirs) {
                 const list = lsdir(d[0]) || [];
                 for (let name in list) {
-                    if (!match(name, /\.(ya?ml)$/i)) continue;
+                    if (!match(name, /\\.(ya?ml)$/i)) continue;
                     const path = d[0] + '/' + name;
                     const prev = cache[path];
                     const meta = scan_yaml_meta(path, cache);
                     if (meta) {
                         if (prev != meta) dirty = true;
-                        const key = d[1] == 'subscription:' ? ('subscription:' + replace(name, /\.(ya?ml)$/i, '')) : ('file:' + name);
+                        const key = d[1] == 'subscription:' ? ('subscription:' + replace(name, /\\.(ya?ml)$/i, '')) : ('file:' + name);
                         files[key] = { nodes: meta.nodes, rulesets: meta.rulesets, smart: meta.smart, size: meta.size, mtime: meta.mtime };
                     }
                 }
@@ -2397,8 +2356,8 @@ const methods = {
         call: function(req) {
             const prof = req.args?.profile || '';
             let path = '';
-            const msub = match(prof, /^subscription:([A-Za-z0-9_.\-]+)$/);
-            const mfile = match(prof, /^file:([A-Za-z0-9_.\-]+)$/);
+            const msub = match(prof, /^subscription:([A-Za-z0-9_.\\-]+)$/);
+            const mfile = match(prof, /^file:([A-Za-z0-9_.\\-]+)$/);
             if (msub) path = '/etc/nikkic/subscriptions/' + msub[1] + '.yaml';
             else if (mfile) path = '/etc/nikkic/profiles/' + mfile[1];
             if (!path || !access(path, 'r')) path = '/etc/nikkic/run/config.yaml';
@@ -2415,7 +2374,7 @@ const methods = {
         args: { name: 'name' },
         call: function(req) {
             const name = req.args?.name || '';
-            if (!match(name, /^[A-Za-z0-9_.\-]+\.(ya?ml)$/i))
+            if (!match(name, /^[A-Za-z0-9_.\\-]+\\.(ya?ml)$/i))
                 return { ok: false, error: 'Invalid profile name' };
             return { ok: unlink('/etc/nikkic/profiles/' + name) == true };
         }
@@ -2479,30 +2438,6 @@ const methods = {
             return { ok: system(['/etc/init.d/nikkic', action]) == 0 };
         }
     },
-    cn_bypass_status: {
-        call: function() { return cn_bypass_command('status'); }
-    },
-    cn_bypass_schedule: {
-        args: { time: 'time' },
-        call: function(req) {
-            const time = req.args?.time;
-            if (type(time) != 'string' || length(time) > 256)
-                return { ok: false };
-            return cn_bypass_command('schedule ' + shell_quote(time));
-        }
-    },
-    tailscale_status: {
-        call: function() { return tailscale_command('status'); }
-    },
-    tailscale_action: {
-        args: { action: 'action' },
-        call: function(req) {
-            const action = req.args?.action;
-            if (index(['download', 'enable', 'disable'], action) < 0)
-                return { ok: false };
-            return tailscale_command(action);
-        }
-    },
     check_update: {
         call: function() {
             const process = popen('/etc/nikkic/scripts/upgrade.sh check');
@@ -2535,7 +2470,7 @@ const methods = {
         args: { tag: 'tag' },
         call: function(req) {
             const tag = req.args?.tag || '';
-            if (tag != '' && !match(tag, /^v[0-9]+\.[0-9]+\.[0-9]+(-r[0-9]+)?$/))
+            if (tag != '' && !match(tag, /^v[0-9]+\\.[0-9]+\\.[0-9]+(-r[0-9]+)?$/))
                 return { ok: false, error: 'Invalid release tag' };
             const cmd = tag != '' ? '/etc/nikkic/scripts/upgrade.sh start ' + tag : '/etc/nikkic/scripts/upgrade.sh start';
             const process = popen(cmd);
@@ -2552,6 +2487,11 @@ const methods = {
     },""")
             text = replace_once(
                 text,
+                "return { app: app, core: core };",
+                "return { app: app, core: core, core_storage: access('/usr/libexec/nikkic/concord', 'x') ? 'flash' : 'ram' };",
+            )
+            text = replace_once(
+                text,
                 "return { 'luci.nikkic': methods };",
                 """methods.overview = {
     args: { flags: 'flags' },
@@ -2561,7 +2501,9 @@ const methods = {
             status: methods.status.call(),
             warnings: methods.config_warnings.call()
         };
-        if (index(flags, 'v') >= 0) res.version = methods.version.call();
+        if (index(flags, 'v') >= 0) {
+            res.version = methods.version.call();
+        }
         if (index(flags, 's') >= 0) res.stats = methods.profile_stats.call();
         if (index(flags, 'u') >= 0) res.upgrade = methods.upgrade_status.call();
         return res;
@@ -2627,18 +2569,6 @@ const callAction = rpc.declare({
 const callConfigWarnings = rpc.declare({
     object: 'luci.nikkic', method: 'config_warnings', expect: { '': {} }
 });
-const callCnBypassStatus = rpc.declare({
-    object: 'luci.nikkic', method: 'cn_bypass_status', expect: { '': {} }
-});
-const callCnBypassSchedule = rpc.declare({
-    object: 'luci.nikkic', method: 'cn_bypass_schedule', params: ['time'], expect: { '': {} }
-});
-const callTailscaleStatus = rpc.declare({
-    object: 'luci.nikkic', method: 'tailscale_status', expect: { '': {} }
-});
-const callTailscaleAction = rpc.declare({
-    object: 'luci.nikkic', method: 'tailscale_action', params: ['action'], expect: { '': {} }
-});
 const callCheckUpdate = rpc.declare({
     object: 'luci.nikkic', method: 'check_update', expect: { '': {} }
 });
@@ -2677,21 +2607,6 @@ const callDeleteProfile = rpc.declare({
     },
     deleteProfile: function(name) {
         return L.resolveDefault(callDeleteProfile(name || ''), { ok: false });
-    },
-    cnBypassStatus: function() {
-        return callCnBypassStatus();
-    },
-    cnBypassSchedule: function(time) {
-        return callCnBypassSchedule(time);
-    },
-    tailscaleStatus: function() {
-        return callTailscaleStatus();
-    },
-    tailscaleAction: function(action) {
-        return callTailscaleAction(action).then(function (result) {
-            if (!result.state) throw new Error(_('Tailscale operation failed. Try again.'));
-            return result;
-        });
     },
     checkUpdate: function() {
         return L.resolveDefault(callCheckUpdate(), { ok: false, error: _('Update check failed') });
@@ -2784,8 +2699,8 @@ const callDeleteProfile = rpc.declare({
             put("usr/share/ucode/luci/template/nikkic/config.ut", project / "files/luci/config.ut")
         elif source.name == "luci-app-nikki.json" and "acl.d" in dest:
             acl = json.loads(text)["luci-app-nikkic"]
-            acl["read"]["ubus"] = {"luci.nikkic": ["version", "status", "profile", "get_identifiers", "config_warnings", "check_update", "upgrade_status", "overview", "profile_stats", "yaml_defaults", "tailscale_status", "cn_bypass_status"]}
-            acl["write"]["ubus"] = {"luci.nikkic": ["action", "api", "debug", "update_subscription", "upgrade_app", "delete_profile", "editor_write", "tailscale_action", "cn_bypass_schedule"]}
+            acl["read"]["ubus"] = {"luci.nikkic": ["version", "status", "profile", "get_identifiers", "config_warnings", "check_update", "upgrade_status", "overview", "profile_stats", "yaml_defaults"]}
+            acl["write"]["ubus"] = {"luci.nikkic": ["action", "api", "debug", "update_subscription", "upgrade_app", "delete_profile", "editor_write"]}
             del acl["write"]["file"]["/etc/nikkic/run/config.yaml"]
             text = json.dumps({"luci-app-nikkic": acl}, indent=4) + "\n"
         elif source.name == "profile.js":
@@ -2976,39 +2891,20 @@ const callDeleteProfile = rpc.declare({
             return node;
         });""",
             )
-        elif source.name == "proxy.js":
-            text = replace_once(text, "'require tools.nikkic as nikkic';",
-                "'require tools.nikkic as nikkic';\n'require tools.nikkic-cn-bypass as cnBypass';\n"
-                "'require tools.nikkic-ui as nikkicUi';")
-            bypass = "        s.tab('bypass', _('Bypass'));"
-            text = replace_once(text, bypass, bypass + """
-
-        o = s.taboption('bypass', form.DummyValue, '_cn_bypass_sources', _('Mainland IP Lists'));
-        o.renderWidget = function () { return cnBypass.render(); };""")
-            text = replace_once(text, "        return m.render();", """        s.tab('tailscale', _('Tailscale'));
-
-        o = s.taboption('tailscale', form.DummyValue, '_tailscale', _('Tailscale'));
-        o.renderWidget = function () {
-            return E('div', { 'data-nikkic-tailscale': '', 'role': 'status' }, _('Loading…'));
-        };
-
-        return m.render().then(function (node) {
-            node.addEventListener('cbi-tab-active', function (ev) {
-                if (ev.detail?.tab !== 'tailscale') return;
-                const panel = ev.target.querySelector('[data-nikkic-tailscale]');
-                if (!panel || panel.hasAttribute('data-loaded')) return;
-                panel.setAttribute('data-loaded', '');
-                nikkicUi.loadTailscalePanel(panel, true);
-            }, true);
-            return node;
-        });""")
         elif source.name == "app.js":
             text = text.replace("_('Nikki')", "_('Nikki Concord')")
             fast_reload = "        o = s.taboption('general', form.Flag, 'fast_reload', _('Fast Reload'));"
-            text = replace_once(text, fast_reload, """        o = s.taboption('general', form.Flag, 'force_restart', _('Always Full Restart'));
+            text = replace_once(text, fast_reload, """        o = s.taboption('general', form.ListValue, 'core_storage', _('Core storage'));
+        o.value('flash', _('Core: Flash'));
+        o.value('ram', _('Core: RAM'));
+        o.default = data[1].core_storage === 'flash' ? 'flash' : 'ram';
+        o.rmempty = false;
+        o.description = _('Flash runs the core directly. RAM keeps a compressed copy on flash and extracts it at startup.');
+
+        o = s.taboption('general', form.Flag, 'force_restart', _('Always Full Restart'));
         o.description = _('Default reloads automatically choose hot reload, atomic nftables update, or full restart. Enable this to always perform a full restart on every reload.');""")
             text = replace_once(text, "https://github.com/nikkinikki-org/OpenWrt-nikki/wiki",
-                                "https://github.com/user-7392/nikki-concord#下载安装")
+                                "https://github.com/user-7392/nikki-concord#notes")
             text = replace_once(text, "            nikkic.listProfiles()", """            nikkic.listProfiles(),
             nikkic.configWarnings(),
             nikkic.upgradeStatus ? nikkic.upgradeStatus() : Promise.resolve({ state: 'idle' })""")
@@ -3331,14 +3227,14 @@ if modern_luci.is_dir():
         put("www/" + rel, text)
 
 po2lmo = shutil.which("po2lmo") or project / "build/po2lmo"
-for directory, language in (("zh_Hans", "zh-cn"), ("zh_Hant", "zh-tw")):
-    base = luci / "po" / directory / "nikki.po"
+for directory, language in (("zh_Hans", "zh-cn"), ("zh_Hant", "zh-tw"), ("ru", "ru"), (None, "de")):
+    base = (luci / "po" / directory / "nikki.po").read_text() if directory else ""
     extra = project / "files" / f"{language}.po"
     target = root / f"usr/lib/lua/luci/i18n/nikkic.{language}.lmo"
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as temp:
         source = Path(temp) / "nikkic.po"
-        source.write_text(base.read_text() + "\n" + extra.read_text())
+        source.write_text(base + "\n" + extra.read_text())
         subprocess.run([po2lmo, source, target], check=True)
 
 def zashboard_patches():

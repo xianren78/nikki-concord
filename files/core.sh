@@ -7,46 +7,112 @@ revision=$(cat "$core_dir/core-revision")
 matches_revision() {
     printf '%s  %s\n' "$revision" "$1" | sha256sum -c - >/dev/null 2>&1
 }
-core_bin="$core_dir/concord"
-if [ -e "$core_bin" ]; then
-    if [ ! -x "$core_bin" ] || ! matches_revision "$core_bin"; then
-        echo 'Installed Concord executable failed verification.' >&2
-        exit 1
+if [ "${1:-}" = --version ] || [ "${1:-}" = -v ]; then
+    if [ -x "$core_dir/concord" ]; then
+        matches_revision "$core_dir/concord" || exit 1
+        version=$("$core_dir/concord" --version) || exit 1
+    else
+        version=$(cat "$core_dir/core-version")
     fi
-else
-    core_bin="$runtime/concord"
-    mkdir -p "$runtime"
-    exec 9>"$runtime/core.lock"
-    flock -x 9
-    if [ ! -x "$core_bin" ] || ! matches_revision "$core_bin"; then
-        tmp=$(mktemp "$runtime/core.XXXXXX")
-        if gzip -dc "$core_dir/concord.gz" > "$tmp" && matches_revision "$tmp" && chmod 700 "$tmp"; then
-            mv -f "$tmp" "$core_bin"
-        else
-            rm -f "$tmp"
-            exit 1
-        fi
-    fi
-    flock -u 9
-    exec 9>&-
+    [ -n "$version" ] || exit 1
+    [ "$1" != -v ] || version="Concord $version"
+    printf '%s\n' "$version"
+    exit 0
 fi
-
-case "${1:-}" in
-    -v|--version)
-        version=$("$core_bin" --version) || exit 1
-        [ -n "$version" ] || exit 1
-        if [ "$1" = -v ]; then
-            printf 'Concord %s\n' "$version"
-        else
-            printf '%s\n' "$version"
-        fi
-        exit 0
-        ;;
-esac
-
 [ "${1:-}" = -d ] && [ "$#" -ge 2 ] || exit 2
 run=$2
 shift 2
+if [ "${1:-}" = --prepare ]; then
+    storage_failed() {
+        echo '{"error":"Could not prepare the core. Check flash and RAM space and the core log."}' > "$run/config-check.json"
+    }
+    trap storage_failed EXIT
+fi
+# One package-owned pathname. A non-executable file contains the gzip payload.
+payload="$core_dir/concord"
+core_bin="$runtime/concord"
+mkdir -p "$runtime"
+exec 9>"$runtime/core.lock"
+flock -x 9
+storage=ram
+[ ! -x "$payload" ] || storage=flash
+target=${NIKKIC_CORE_STORAGE:-$storage}
+# Validation must never change the installed payload.
+case "${1:-}" in --prepare|-t) target=$storage ;; esac
+case "$target" in flash|ram) ;; *) echo 'Invalid core storage mode.' >&2; exit 1 ;; esac
+
+require_space() {
+    local free need
+    free=$(df -Pk "$1" | awk 'NR == 2 {print $4}')
+    case "$free" in ''|*[!0-9]*) echo "Cannot determine free space in $1" >&2; exit 1 ;; esac
+    need=$(( ($2 + 1023) / 1024 + 2048 ))
+    if [ "$free" -lt "$need" ]; then
+        echo "Core storage: $1 needs $need KiB free, only $free KiB available." >&2
+        exit 1
+    fi
+}
+
+# Renaming a verified sibling keeps the old file usable until the last step.
+write_core() (
+    destination=$1
+    format=$2
+    require_space "${destination%/*}" "$3"
+    tmp=$(mktemp "$destination.XXXXXX")
+    trap 'rm -f "$tmp"' EXIT
+    case "$format" in
+        compress)
+            gzip -c "$payload" > "$tmp"
+            [ "$(gzip -dc "$tmp" | sha256sum | awk '{print $1}')" = "$revision" ]
+            chmod 600 "$tmp"
+            ;;
+        copy|extract)
+            if [ "$format" = copy ]; then
+                cp "$payload" "$tmp"
+            else
+                gzip -dc "$payload" > "$tmp"
+            fi
+            matches_revision "$tmp"
+            chmod 700 "$tmp"
+            ;;
+    esac
+    mv -f "$tmp" "$destination"
+)
+
+core_bytes=$(cat "$core_dir/core-size")
+case "$core_bytes" in ''|0|*[!0-9]*) echo 'Invalid core size.' >&2; exit 1 ;; esac
+if [ "$storage" = flash ] && ! matches_revision "$payload"; then
+    echo 'Installed Concord executable failed verification.' >&2
+    exit 1
+fi
+if [ "$target" = flash ]; then
+    if [ "$storage" = ram ]; then
+        write_core "$payload" extract "$core_bytes"
+    fi
+    core_bin="$payload"
+else
+    if [ "$storage" = flash ]; then
+        compressed_bytes=$(gzip -c "$payload" | wc -c)
+        [ "$compressed_bytes" -gt 0 ] || exit 1
+        require_space "$core_dir" "$compressed_bytes"
+    fi
+    if [ ! -x "$core_bin" ] || ! matches_revision "$core_bin"; then
+        if [ "$storage" = flash ]; then
+            write_core "$core_bin" copy "$core_bytes"
+        else
+            write_core "$core_bin" extract "$core_bytes"
+        fi
+    fi
+    if [ "$storage" = flash ]; then
+        write_core "$payload" compress "$compressed_bytes"
+    fi
+fi
+flock -u 9
+exec 9>&-
+trap - EXIT
+if [ "${1:-}" = --set-storage ]; then
+    exit 0
+fi
+
 profile="$run/config.yaml"
 core_home="$run/core"
 core_profile="$core_home/config.yaml"
@@ -78,6 +144,107 @@ if [ "${1:-}" = --prepare ]; then
     ' "$profile" > "$config"
     if [ "${NIKKIC_PROXY_TCP_IPV6_PREFER:-0}" = 1 ]; then
         yq -M -i '."nikkic-proxy-tcp-ipv6-prefer" = true' "$config"
+    fi
+    if [ "${NIKKIC_BYPASS_CN_DOMAIN:-0}" = 1 ]; then
+        cn_domain_action=$(yq -M -o=json '{
+            "dns_enable": .dns.enable,
+            "mode": .dns."enhanced-mode",
+            "filter_mode": .dns."fake-ip-filter-mode",
+            "filters": .dns."fake-ip-filter",
+            "providers": ."rule-providers"
+        } | explode(.)' "$config" | ucode -e '
+            import { stdin } from "fs";
+            const d = json(stdin.read("all"));
+            if (type(d) != "object" || d.dns_enable !== true) exit(0);
+            if (type(d.mode) != "string" || lc(d.mode) != "fake-ip") exit(0);
+            if (type(d.filter_mode) == "string" && d.filter_mode != "" && lc(d.filter_mode) != "blacklist") exit(0);
+            const filters = type(d.filters) == "array" ? d.filters : [];
+            const providers = type(d.providers) == "object" ? d.providers : {};
+            function domestic(name, provider) {
+                if (type(provider) != "object" || type(provider.behavior) != "string" || lc(provider.behavior) != "domain") return false;
+                if (match(lc(name), /^(cn|china|geolocation-cn|cn[-_]domain|chinamax)$/)) return true;
+                for (let path in [provider.url, provider.path]) {
+                    if (type(path) == "string" && match(lc(path), /(^|\/)(cn|china|geolocation-cn|chinamax)\.(mrs|yaml|yml|list|txt)(\?|$)/))
+                        return true;
+                }
+                return false;
+            }
+            let has_cn = false;
+            for (let entry in filters) {
+                if (type(entry) != "string") continue;
+                const low = lc(entry);
+                if (index(low, "geosite:") == 0) {
+                    const names = split(substr(low, 8), ",");
+                    for (let n in names) {
+                        const t = trim(n);
+                        if (t == "cn" || t == "geolocation-cn" || t == "china") {
+                            has_cn = true;
+                            break;
+                        }
+                    }
+                } else if (index(low, "rule-set:") == 0) {
+                    const names = split(substr(entry, 9), ",");
+                    for (let n in names) {
+                        const name = trim(n);
+                        if (domestic(name, providers[name])) {
+                            has_cn = true;
+                            break;
+                        }
+                    }
+                }
+                if (has_cn) break;
+            }
+            if (has_cn) exit(0);
+            const prov_name = "nikkic-cn-domain";
+            if (prov_name in providers) {
+                if (!domestic(prov_name, providers[prov_name])) exit(0);
+                printf("filter-only %s\n", prov_name);
+                exit(0);
+            }
+            let reused = "";
+            for (let name in sort(keys(providers))) {
+                if (domestic(name, providers[name])) {
+                    reused = name;
+                    break;
+                }
+            }
+            if (reused != "") {
+                printf("filter-only %s\n", reused);
+            } else {
+                printf("inject %s\n", prov_name);
+            }
+        ' 2>/dev/null || :)
+        case "$cn_domain_action" in
+            'filter-only '*)
+                cn_domain_prov=${cn_domain_action#filter-only }
+                NIKKIC_CN_FILTER="rule-set:${cn_domain_prov}" yq -M -i '
+                    .dns."fake-ip-filter" = ((.dns."fake-ip-filter" // []) + [strenv(NIKKIC_CN_FILTER)])
+                ' "$config"
+                ;;
+            'inject '*)
+                cn_domain_prov=${cn_domain_action#inject }
+                cn_seed="${NIKKIC_CN_DEFAULTS:-/usr/share/nikkic/cn-bypass}/geosite_cn.mrs"
+                cn_target_home="${NIKKIC_PUBLISHED_RUN:-$run}/core"
+                if [ -s "$cn_seed" ] && [ ! -s "$cn_target_home/providers/rule/nikkic-cn-domain.mrs" ]; then
+                    mkdir -p "$cn_target_home/providers/rule"
+                    cp -f "$cn_seed" "$cn_target_home/providers/rule/nikkic-cn-domain.mrs" 2>/dev/null || :
+                fi
+                NIKKIC_CN_PROV="$cn_domain_prov" \
+                NIKKIC_CN_FILTER="rule-set:${cn_domain_prov}" \
+                NIKKIC_CN_URL="https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/cn.mrs" \
+                NIKKIC_CN_PATH="./providers/rule/nikkic-cn-domain.mrs" yq -M -i '
+                    ."rule-providers"[strenv(NIKKIC_CN_PROV)] = {
+                        "type": "http",
+                        "behavior": "domain",
+                        "format": "mrs",
+                        "url": strenv(NIKKIC_CN_URL),
+                        "path": strenv(NIKKIC_CN_PATH),
+                        "interval": 86400
+                    } |
+                    .dns."fake-ip-filter" = ((.dns."fake-ip-filter" // []) + [strenv(NIKKIC_CN_FILTER)])
+                ' "$config"
+                ;;
+        esac
     fi
     if [ -n "$(jsonfilter -i "$controller" -e '@.TLSListen')" ]; then
         yq -M -i 'del(.tls.certificate, .tls."private-key")' "$config"

@@ -46,6 +46,7 @@ const appSpec = {
 
         const ov = data[1] || {};
         const ver = ov.version || {};
+        let storedCore = ver.core_storage === 'flash' ? 'flash' : 'ram';
         const initStatus = ov.status || {};
         const localFiles = (data[2] || []).filter(function (f) { return f && f.name && /\.(ya?ml)$/i.test(f.name); });
         const initWarnings = ov.warnings || {};
@@ -95,6 +96,7 @@ const appSpec = {
         function readSnapshot() {
             const snap = {
                 profile: uci.get('nikkic', 'config', 'profile') || (allProfiles[0] ? allProfiles[0].id : ''),
+                core_storage: uci.get('nikkic', 'procd', 'core_storage') || storedCore,
                 force_restart: uci.get('nikkic', 'procd', 'force_restart') === '1',
                 core_only: uci.get('nikkic', 'config', 'core_only') === '1',
                 scheduled_restart: uci.get('nikkic', 'config', 'scheduled_restart') === '1',
@@ -121,6 +123,7 @@ const appSpec = {
         async function commitDraft() {
             const submitted = Object.assign({}, draft);
             if (submitted.profile !== initial.profile) uci.set('nikkic', 'config', 'profile', submitted.profile || '');
+            if (submitted.core_storage !== initial.core_storage) uci.set('nikkic', 'procd', 'core_storage', submitted.core_storage);
             if (submitted.force_restart !== initial.force_restart) uci.set('nikkic', 'procd', 'force_restart', submitted.force_restart ? '1' : '0');
             if (submitted.core_only !== initial.core_only) uci.set('nikkic', 'config', 'core_only', submitted.core_only ? '1' : '0');
             if (submitted.scheduled_restart !== initial.scheduled_restart) uci.set('nikkic', 'config', 'scheduled_restart', submitted.scheduled_restart ? '1' : '0');
@@ -149,8 +152,13 @@ const appSpec = {
                 syncFormUI();
                 shell.setDirtyCount(0);
             },
-            onSave: function () {
-                return ui.saveWithSmartReload(shell, commitDraft);
+            onSave: async function () {
+                const changingStorage = draft.core_storage !== storedCore;
+                try {
+                    await ui.saveWithSmartReload(shell, commitDraft);
+                } finally {
+                    if (changingStorage) await refreshStorage();
+                }
             }
         });
 
@@ -362,10 +370,37 @@ const appSpec = {
 
         const coreVerLabel = ver.core ? (/^concord/i.test(ver.core) ? ver.core : ('Concord ' + ver.core)) : 'Concord';
         const appVerLabel = ver.app ? ('Nikki ' + ver.app) : 'Nikki Concord';
+        const storageSelect = E('select', {
+            class: 'nk-core-storage',
+            'aria-label': _('Core storage'),
+            title: _('Flash runs the core directly. RAM keeps a compressed copy on flash and extracts it at startup.'),
+            change: function () {
+                draft.core_storage = storageSelect.value;
+                syncStorage();
+                refreshDirty();
+            }
+        }, [
+            E('option', { value: 'flash' }, _('Core: Flash')),
+            E('option', { value: 'ram' }, _('Core: RAM'))
+        ]);
+        const storageHint = E('span', { class: 'nk-hidden', 'aria-live': 'polite' });
+        function syncStorage() {
+            storageSelect.value = draft.core_storage;
+            storageHint.classList.toggle('nk-hidden', draft.core_storage === storedCore);
+            storageHint.textContent = draft.core_storage === initial.core_storage
+                ? _('Pending restart')
+                : (shell.isRunning() ? _('Saving restarts the service') : _('Applies on next start'));
+        }
+        async function refreshStorage() {
+            const updated = await nikkic.overview('v').catch(function () { return null; });
+            if (updated?.version?.core_storage) storedCore = updated.version.core_storage;
+            syncStorage();
+        }
         const footer = E('div', { class: 'nk-card-footer nk-only-open' }, [
             E('div', { class: 'nk-ver-group' }, [
                 E('span', {}, coreVerLabel),
-                E('span', {}, appVerLabel)
+                E('span', {}, appVerLabel),
+                storageSelect, storageHint
             ]),
             statusPillsEl
         ]);
@@ -593,6 +628,7 @@ const appSpec = {
 
         function syncFormUI() {
             profileCardNodes.forEach(function (c) { c.classList.toggle('is-selected', c.dataset.profile === draft.profile); });
+            syncStorage();
             forceRestartChk.checked = !!draft.force_restart;
             coreOnlyChk.checked = !!draft.core_only;
             schedChk.checked = !!draft.scheduled_restart;
@@ -605,8 +641,11 @@ const appSpec = {
             });
         }
 
+        let wasRunning = !!initStatus.running;
         function syncRunningUI(st) {
             const running = !!(st && st.running);
+            if (running && !wasRunning && initial.core_storage !== storedCore) refreshStorage();
+            wasRunning = running;
             masterBtn.setEnabled(running, false);
             openDashBtn.disabled = !running;
             statusPillsEl.classList.toggle('nk-hidden', !running || isFresh);

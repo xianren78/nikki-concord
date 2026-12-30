@@ -872,6 +872,23 @@
   gap: 12px;
   flex-wrap: wrap;
 }
+.nk-root select.nk-core-storage {
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  color: inherit;
+  height: auto;
+  line-height: inherit;
+  width: auto;
+  padding: 3px 14px 3px 0;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(45deg, transparent 50%, currentColor 50%) right 5px center / 4px 4px no-repeat,
+              linear-gradient(135deg, currentColor 50%, transparent 50%) right 1px center / 4px 4px no-repeat;
+  cursor: pointer;
+}
+.nk-root select.nk-core-storage:hover { color: var(--sp-text); }
+.nk-root select.nk-core-storage:focus-visible { outline: 2px solid var(--sp-cobalt); outline-offset: 2px; }
 .nk-bottom-band {
   margin-top: 14px;
   display: flex;

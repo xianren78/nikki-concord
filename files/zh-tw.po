@@ -529,89 +529,26 @@ msgstr "無法下載所選檔案。"
 msgid "Could not delete the selected file."
 msgstr "無法刪除所選檔案。"
 
-msgid "Download Tailscale"
-msgstr "下載 Tailscale"
-
-msgid "Enable Tailscale"
-msgstr "啟用 Tailscale"
-
-msgid "Changing this setting restarts the service if it is running."
-msgstr "服務執行時，切換此開關會重新啟動服務。"
-
-msgid "Downloading Tailscale…"
-msgstr "正在下載 Tailscale…"
-
-msgid "Applying Tailscale setting…"
-msgstr "正在套用 Tailscale 設定…"
-
-msgid "Tailscale operation was interrupted. Try again."
-msgstr "Tailscale 操作中斷，請重試。"
-
-msgid "Tailscale download failed. Try again."
-msgstr "Tailscale 下載失敗，請重試。"
-
-msgid "Tailscale download failed verification."
-msgstr "Tailscale 下載檔案驗證失敗。"
-
-msgid "Service restart failed. Check the service status and try again."
-msgstr "服務重新啟動失敗。請檢查服務狀態後重試。"
-
-msgid "Could not save the Tailscale component or setting."
-msgstr "無法儲存 Tailscale 元件或設定。"
-
-msgid "Wait for the package upgrade to finish before changing Tailscale."
-msgstr "請等安裝套件升級完成後再變更 Tailscale。"
-
-msgid "Download the Tailscale component for this version first."
-msgstr "請先下載與目前版本相符的 Tailscale 元件。"
-
-msgid "This installation does not support the Tailscale download."
-msgstr "目前的安裝版本不支援下載 Tailscale。"
-
-msgid "Tailscale downloaded and enabled."
-msgstr "Tailscale 已下載並啟用。"
-
-msgid "Tailscale downloaded."
-msgstr "Tailscale 已下載。"
-
-msgid "Could not read Tailscale status."
-msgstr "無法讀取 Tailscale 狀態。"
-
-msgid "Tailscale operation failed. Try again."
-msgstr "Tailscale 操作失敗，請重試。"
-
-msgid "Not enough storage to download Tailscale."
-msgstr "儲存空間不足，無法下載 Tailscale。"
-
-msgid "CNIP (IPv4) source"
-msgstr "CNIP（IPv4）來源"
-
-msgid "CNIPv6 (IPv6) source"
-msgstr "CNIPv6（IPv6）來源"
-
-msgid "Mainland IP Lists"
-msgstr "中國大陸 IP 清單"
-
-msgid "Save update schedule"
-msgstr "儲存更新排程"
-
-msgid "Scheduled Mainland IP Updates"
-msgstr "定時更新中國大陸 IP 清單"
-
-msgid "Cron expression (router local time)"
-msgstr "Cron 表達式（路由器本地時間）"
-
-msgid "Enter a five-field Cron expression."
-msgstr "請輸入五欄式 Cron 表達式。"
-
-msgid "Update schedule saved."
-msgstr "已儲存更新排程。"
-
-msgid "Could not save the update schedule."
-msgstr "無法儲存更新排程。"
-
-msgid "Could not read the mainland IP update settings."
-msgstr "無法讀取中國大陸 IP 更新設定。"
-
 msgid "A profile with this filename already exists."
 msgstr "已存在同名設定檔。"
+
+msgid "Core storage"
+msgstr "核心存放位置"
+
+msgid "Core: Flash"
+msgstr "核心：快閃記憶體"
+
+msgid "Core: RAM"
+msgstr "核心：記憶體"
+
+msgid "Flash runs the core directly. RAM keeps a compressed copy on flash and extracts it at startup."
+msgstr "快閃記憶體模式直接執行核心。記憶體模式將核心壓縮儲存於快閃記憶體，啟動時解壓縮至記憶體。"
+
+msgid "Saving restarts the service"
+msgstr "儲存後重新啟動服務"
+
+msgid "Applies on next start"
+msgstr "下次啟動時生效"
+
+msgid "Pending restart"
+msgstr "等待重新啟動生效"

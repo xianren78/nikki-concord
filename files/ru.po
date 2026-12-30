@@ -1,0 +1,581 @@
+msgid "Clear At Stop"
+msgstr "Очищать при остановке"
+
+msgid "Number of Processes Hard Limit"
+msgstr "Число процессов (жёсткий лимит)"
+
+msgid "Number of Processes Soft Limit"
+msgstr "Число процессов (мягкий лимит)"
+
+msgid "Always Full Restart"
+msgstr "Всегда перезапускать полностью"
+
+msgid "Default reloads automatically choose hot reload, atomic nftables update, or full restart. Enable this to always perform a full restart on every reload."
+msgstr "По умолчанию служба сама выбирает перечитывание конфигурации, атомарное обновление nftables или полный перезапуск. Включите этот режим, чтобы всегда выполнять полный перезапуск."
+
+msgid "After changing the controller address, API secret, TLS settings, or dashboard download URL, restart the service to apply the changes."
+msgstr "После изменения адреса контроллера, ключа API, параметров TLS или ссылки для загрузки панели перезапустите службу."
+
+msgid "TUN TCP congestion control"
+msgstr "Контроль перегрузки TCP в TUN"
+
+msgid "Applies to TCP in the Concord TUN stack."
+msgstr "Действует для TCP в стеке TUN ядра Concord."
+
+msgid "Prefer IPv6 for proxy server TCP connections"
+msgstr "Предпочитать IPv6 для TCP-соединений с прокси"
+
+msgid "Prefer IPv6 with IPv4 fallback when opening TCP connections to dual-stack proxy servers. Explicit node IP preferences take precedence. Requires IPv6 and AAAA resolution."
+msgstr "Для прокси с двумя версиями IP сначала пробовать IPv6, при неудаче — IPv4. Явные настройки узла имеют приоритет. Требуются IPv6 и разрешение записей AAAA."
+
+msgid "Status unavailable"
+msgstr "Статус недоступен"
+
+msgid "Checking service after update..."
+msgstr "Проверка службы после обновления…"
+
+msgid "Rule sets pending"
+msgstr "Ожидание наборов правил"
+
+msgid "Check the core log if rule sets remain unavailable."
+msgstr "Если наборы правил по-прежнему недоступны, проверьте журнал ядра."
+
+msgid "Dashboard unavailable"
+msgstr "Панель недоступна"
+
+msgid "Core API unavailable"
+msgstr "API ядра недоступен"
+
+msgid "Update installed. Restart the service to apply it."
+msgstr "Обновление установлено. Перезапустите службу для его применения."
+
+msgid "Service action failed"
+msgstr "Не удалось выполнить действие со службой"
+
+msgid "Dashboard update failed"
+msgstr "Не удалось обновить панель"
+
+msgid "This setting is not applied by Concord."
+msgstr "Concord не применяет этот параметр."
+
+msgid "Concord always validates the profile before applying it."
+msgstr "Concord всегда проверяет профиль перед применением."
+
+msgid "Concord configuration warnings"
+msgstr "Предупреждения конфигурации Concord"
+
+msgid "See the core log for the full warning report."
+msgstr "Все предупреждения приведены в журнале ядра."
+
+msgid "Concord configuration was rejected"
+msgstr "Concord отклонил конфигурацию"
+
+msgid "Concord uses MMDB for GeoIP. DAT selections are ignored."
+msgstr "Concord использует MMDB для GeoIP и игнорирует выбор DAT."
+
+msgid "Concord uses its own TUN stack for all of these legacy stack names."
+msgstr "Для всех устаревших названий стека Concord использует собственный стек TUN."
+
+msgid "Concord enables Linux TUN GSO when the driver supports it."
+msgstr "Concord включает GSO для TUN в Linux, если драйвер поддерживает эту функцию."
+
+msgid "Check Update"
+msgstr "Проверить обновления"
+
+msgid "Checking for updates..."
+msgstr "Поиск обновлений…"
+
+msgid "Update check failed"
+msgstr "Не удалось проверить обновления"
+
+msgid "Already up to date"
+msgstr "Установлена последняя версия"
+
+msgid "Update available"
+msgstr "Доступно обновление"
+
+msgid "Upgrade Now"
+msgstr "Обновить сейчас"
+
+msgid "View Release"
+msgstr "Открыть выпуск"
+
+msgid "Dismiss"
+msgstr "Закрыть"
+
+msgid "Starting upgrade..."
+msgstr "Запуск обновления…"
+
+msgid "Checking release metadata..."
+msgstr "Проверка сведений о выпуске…"
+
+msgid "Downloading package and checksums..."
+msgstr "Загрузка пакета и контрольных сумм…"
+
+msgid "Verifying SHA256 checksum..."
+msgstr "Проверка контрольной суммы SHA256…"
+
+msgid "Installing package..."
+msgstr "Установка пакета…"
+
+msgid "Upgrade completed"
+msgstr "Обновление завершено"
+
+msgid "Upgrade failed"
+msgstr "Ошибка обновления"
+
+msgid "Failed to start upgrade"
+msgstr "Не удалось запустить обновление"
+
+msgid "Reload Page"
+msgstr "Обновить страницу"
+
+msgid "Transparent Proxy with Concord on OpenWrt."
+msgstr "Прозрачный прокси на базе Concord для OpenWrt."
+
+msgid "Switch to Classic UI"
+msgstr "Классический интерфейс"
+
+msgid "Switch to Modern UI"
+msgstr "Современный интерфейс"
+
+msgid "Classic LuCI interface mode is active."
+msgstr "Включён классический интерфейс LuCI."
+
+msgid "Basic Config"
+msgstr "Основные настройки"
+
+msgid "Profile selection, startup & reload policy"
+msgstr "Выбор профиля, запуск и применение изменений"
+
+msgid "Process descriptors & memory limits (leave blank for unlimited)"
+msgstr "Дескрипторы и память процессов (пусто — без ограничений)"
+
+msgid "Click to expand basic service settings and profile switcher."
+msgstr "Нажмите, чтобы открыть настройки службы и выбор профиля."
+
+msgid "Configure procd soft/hard limits for open files, processes, heap and stack."
+msgstr "Задайте в procd мягкие и жёсткие ограничения на открытые файлы, процессы, кучу и стек."
+
+msgid "Running: Save triggers reload · Stopped: Save only"
+msgstr "Служба работает — сохранить и применить · Остановлена — только сохранить"
+
+msgid "unsaved changes"
+msgstr "несохранённые изменения"
+
+msgid "There are %d unsaved changes"
+msgstr "Несохранённых изменений: %d"
+
+msgid "Save & Start"
+msgstr "Сохранить и запустить"
+
+msgid "Starting..."
+msgstr "Запуск…"
+
+msgid "Stopping..."
+msgstr "Остановка…"
+
+msgid "Reloading..."
+msgstr "Применение изменений…"
+
+msgid "Restarting..."
+msgstr "Перезапуск…"
+
+msgid "Upgrading..."
+msgstr "Обновление пакета…"
+
+msgid "Enabled (click to disable)"
+msgstr "Включено (нажмите, чтобы отключить)"
+
+msgid "Disabled (click to enable)"
+msgstr "Отключено (нажмите, чтобы включить)"
+
+msgid "No profile added yet. Please add a profile first."
+msgstr "Профилей пока нет. Сначала добавьте профиль."
+
+msgid "Add Profile"
+msgstr "Добавить профиль"
+
+msgid "Edit Profile"
+msgstr "Изменить профиль"
+
+msgid "Profile Management"
+msgstr "Управление профилями"
+
+msgid "Profiles"
+msgstr "Профили"
+
+msgid "Profile Name"
+msgstr "Имя профиля"
+
+msgid "Local Profile"
+msgstr "Локальный профиль"
+
+msgid "Remaining"
+msgstr "Осталось"
+
+msgid "Nodes"
+msgstr "Узлы"
+
+msgid "Rule Sets"
+msgstr "Наборы правил"
+
+msgid "Expire"
+msgstr "Истекает"
+
+msgid "Never"
+msgstr "Никогда"
+
+msgid "Updated"
+msgstr "Обновлено"
+
+msgid "Uploaded"
+msgstr "Загружено"
+
+msgid "Not updated yet"
+msgstr "Ещё не обновлялось"
+
+msgid "Updating..."
+msgstr "Обновление…"
+
+msgid "Update failed"
+msgstr "Ошибка обновления"
+
+msgid "Update failed, check link"
+msgstr "Ошибка обновления, проверьте ссылку"
+
+msgid "Import URL"
+msgstr "Импорт по ссылке"
+
+msgid "Upload File"
+msgstr "Загрузить файл"
+
+msgid "Advanced Options"
+msgstr "Дополнительные параметры"
+
+msgid "Select local .yaml or QR code image"
+msgstr "Выберите файл .yaml или изображение QR-кода"
+
+msgid "Supports .yaml files or QR screenshots (decoded offline in browser)"
+msgstr "Поддерживаются файлы .yaml и снимки экрана с QR-кодом. Код распознаётся в браузере без подключения к сети."
+
+msgid "Scanning QR code..."
+msgstr "Сканирование QR-кода…"
+
+msgid "Decoding locally in your browser..."
+msgstr "Распознавание в браузере…"
+
+msgid "No QR code detected in image"
+msgstr "На изображении нет QR-кода"
+
+msgid "Try a clearer screenshot containing the full QR code"
+msgstr "Выберите более чёткий снимок, на котором виден весь QR-код"
+
+msgid "QR code does not contain a valid subscription URL"
+msgstr "В QR-коде нет корректной ссылки на подписку"
+
+msgid "QR code decoded"
+msgstr "QR-код распознан"
+
+msgid "QR decode failed"
+msgstr "Не удалось распознать QR-код"
+
+msgid "Please try another image or paste the URL directly"
+msgstr "Выберите другое изображение или вставьте ссылку"
+
+msgid "Selected:"
+msgstr "Выбрано:"
+
+msgid "Click Save to upload this YAML profile"
+msgstr "Нажмите «Сохранить», чтобы загрузить профиль YAML"
+
+msgid "Uploading YAML profile..."
+msgstr "Загрузка профиля YAML…"
+
+msgid "Upload succeeded"
+msgstr "Файл загружен"
+
+msgid "Upload failed"
+msgstr "Ошибка загрузки"
+
+msgid "Please enter a profile name"
+msgstr "Введите имя профиля"
+
+msgid "Please enter a subscription URL"
+msgstr "Введите ссылку на подписку"
+
+msgid "Please enter a valid http:// or https:// URL"
+msgstr "Введите корректную ссылку с http:// или https://"
+
+msgid "Saving profile..."
+msgstr "Сохранение профиля…"
+
+msgid "Fetching remote profile..."
+msgstr "Загрузка удалённого профиля…"
+
+msgid "Saved, but initial fetch failed. Please check the URL."
+msgstr "Сохранено, но первая загрузка не удалась. Проверьте ссылку."
+
+msgid "Profile imported"
+msgstr "Профиль импортирован"
+
+msgid "Saved"
+msgstr "Сохранено"
+
+msgid "Failed"
+msgstr "Ошибка"
+
+msgid "e.g. Main Nodes"
+msgstr "Например, основные узлы"
+
+msgid "This will remove the subscription from configuration."
+msgstr "Подписка будет удалена из конфигурации."
+
+msgid "This will remove this local YAML profile file."
+msgstr "Локальный файл профиля YAML будет удалён."
+
+msgid "Copy"
+msgstr "Копировать"
+
+msgid "Copied"
+msgstr "Скопировано"
+
+msgid "Download"
+msgstr "Скачать"
+
+msgid "Download Report"
+msgstr "Скачать отчёт"
+
+msgid "Expand"
+msgstr "Развернуть"
+
+msgid "Close"
+msgstr "Закрыть"
+
+msgid "Mute Alert"
+msgstr "Скрыть уведомление"
+
+msgid "Mute this alert:"
+msgstr "Скрыть это уведомление:"
+
+msgid "Mute 1 Day"
+msgstr "На один день"
+
+msgid "Mute Permanently"
+msgstr "Навсегда"
+
+msgid "Cancel"
+msgstr "Отмена"
+
+msgid "Choose preset"
+msgstr "Выберите шаблон"
+
+msgid "Press Enter to add"
+msgstr "Нажмите Enter для добавления"
+
+msgid "Remove"
+msgstr "Удалить"
+
+msgid "Auto"
+msgstr "Авто"
+
+msgid "Optional"
+msgstr "Необязательно"
+
+msgid "Concord Native TUN Stack"
+msgstr "Встроенный стек TUN ядра Concord"
+
+msgid "Start Immediately (sec)"
+msgstr "Сразу (сек.)"
+
+msgid "Wait after boot until network is ready"
+msgstr "После загрузки дождаться готовности сети"
+
+msgid "Restart the core service periodically on the configured Cron schedule"
+msgstr "Перезапускать ядро по расписанию cron"
+
+msgid "Run Concord core only without writing transparent proxy firewall rules"
+msgstr "Запускать только ядро Concord без добавления правил прозрачного прокси в межсетевой экран"
+
+msgid "Add Rule"
+msgstr "Добавить правило"
+
+msgid "Add Rule Provider"
+msgstr "Добавить источник правил"
+
+msgid "Edit Rule Provider"
+msgstr "Изменить источник правил"
+
+msgid "No rule providers configured"
+msgstr "Источники правил не настроены"
+
+msgid "Open Editor"
+msgstr "Открыть редактор"
+
+msgid "Move Up"
+msgstr "Выше"
+
+msgid "Move Down"
+msgstr "Ниже"
+
+msgid "Access control rules for local router processes (matched top-to-bottom)"
+msgstr "Правила доступа для процессов маршрутизатора (проверяются сверху вниз)"
+
+msgid "Inbound interfaces and per-device access control (matched top-to-bottom)"
+msgstr "Входящие интерфейсы и доступ для отдельных устройств (проверяются сверху вниз)"
+
+msgid "User..."
+msgstr "Пользователь…"
+
+msgid "Group..."
+msgstr "Группа…"
+
+msgid "CGroup..."
+msgstr "CGroup…"
+
+msgid "lines"
+msgstr "строк"
+
+msgid "Loading..."
+msgstr "Загрузка…"
+
+msgid "Filter log lines..."
+msgstr "Фильтр строк журнала…"
+
+msgid "Pause"
+msgstr "Пауза"
+
+msgid "Resume"
+msgstr "Продолжить"
+
+msgid "Paused"
+msgstr "Приостановлено"
+
+msgid "No matching logs"
+msgstr "Нет подходящих записей"
+
+msgid "Diagnostic Bundle"
+msgstr "Диагностический архив"
+
+msgid "Generating diagnostic bundle..."
+msgstr "Подготовка диагностического архива…"
+
+msgid "Diagnostic log downloaded"
+msgstr "Диагностический журнал скачан"
+
+msgid "Collect system info, UCI config summary, nftables rules and recent logs into debug.log for troubleshooting."
+msgstr "Собрать в debug.log сведения о системе, сводку настроек UCI, правила nftables и последние записи журнала для поиска ошибок."
+
+msgid "Clear log files periodically when size exceeds limit"
+msgstr "Периодически очищать журналы при превышении лимита размера"
+
+msgid "Reset"
+msgstr "Сбросить"
+
+msgid "Save"
+msgstr "Сохранить"
+
+msgid "Service Running"
+msgstr "Служба работает"
+
+msgid "Service Not Running"
+msgstr "Служба остановлена"
+
+msgid "Resource Limits"
+msgstr "Ограничения ресурсов"
+
+msgid "RLIMIT · 10 items"
+msgstr "RLIMIT · 10 параметров"
+
+msgid "Unlimited Traffic"
+msgstr "Безлимитный трафик"
+
+msgid "Click to expand"
+msgstr "Нажмите, чтобы развернуть"
+
+msgid "Add filter item..."
+msgstr "Добавить фильтр…"
+
+msgid "Add hijack rule..."
+msgstr "Добавить правило перехвата…"
+
+msgid "Add domain..."
+msgstr "Добавить домен…"
+
+msgid "Update succeeded"
+msgstr "Обновление выполнено"
+
+msgid "Modern UI"
+msgstr "Современный интерфейс"
+
+msgid "Default"
+msgstr "По умолчанию"
+
+msgid "Configured"
+msgstr "Настроено"
+
+msgid "Show Password"
+msgstr "Показать пароль"
+
+msgid "Hide Password"
+msgstr "Скрыть пароль"
+
+msgid "Read only"
+msgstr "Только чтение"
+
+msgid "Wait for the selected file to load."
+msgstr "Дождитесь загрузки выбранного файла."
+
+msgid "A core listener failed to start. Check the core log."
+msgstr "Не удалось открыть порт ядра. Проверьте журнал ядра."
+
+msgid "Could not read the selected file. Reload the page to retry."
+msgstr "Не удалось прочитать выбранный файл. Обновите страницу и повторите попытку."
+
+msgid "Could not download the selected file."
+msgstr "Не удалось скачать выбранный файл."
+
+msgid "Could not delete the selected file."
+msgstr "Не удалось удалить выбранный файл."
+
+msgid "A profile with this filename already exists."
+msgstr "Профиль с таким именем файла уже существует."
+
+msgid "Core storage"
+msgstr "Место хранения ядра"
+
+msgid "Core: Flash"
+msgstr "Ядро: флеш-память"
+
+msgid "Core: RAM"
+msgstr "Ядро: ОЗУ"
+
+msgid "Flash runs the core directly. RAM keeps a compressed copy on flash and extracts it at startup."
+msgstr "В режиме Flash ядро запускается из флеш-памяти. В режиме RAM сжатая копия хранится во флеш-памяти и при запуске распаковывается в ОЗУ."
+
+msgid "Saving restarts the service"
+msgstr "При сохранении служба перезапустится"
+
+msgid "Applies on next start"
+msgstr "При следующем запуске"
+
+msgid "Pending restart"
+msgstr "Ожидается перезапуск"
+
+msgid "Add"
+msgstr "Добавить"
+
+msgid "Edit"
+msgstr "Изменить"
+
+msgid "Delete"
+msgstr "Удалить"
+
+msgid "Could not start saving the file"
+msgstr "Не удалось начать сохранение файла"
+
+msgid "Could not save the file"
+msgstr "Не удалось сохранить файл"
+
+msgid "Could not publish the saved file"
+msgstr "Не удалось опубликовать сохранённый файл"

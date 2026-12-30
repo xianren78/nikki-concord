@@ -94,14 +94,6 @@ function isSoftLoadingView(viewName) {
     return softLoadingViews.has(viewName);
 }
 
-function loadTailscalePanel(panel, classic) {
-    return L.require('tools.nikkic-tailscale').then(function (tailscale) {
-        if (panel.isConnected) panel.replaceChildren(tailscale.render(classic));
-    }).catch(function () {
-        panel.textContent = _('Could not load Tailscale settings. Reload the page to retry.');
-    });
-}
-
 function ensureStyles() {
     if (typeof document === 'undefined' || !document.head || !document.getElementById) return;
     if (!document.getElementById('nk-boot-hide')) {
@@ -810,7 +802,7 @@ function createShell(opts) {
         E('p', { class: 'nk-hero-sub' }, [
             E('span', {}, _('Transparent Proxy with Concord on OpenWrt.')),
             E('a', {
-                href: 'https://github.com/user-7392/nikki-concord#下载安装',
+                href: 'https://github.com/user-7392/nikki-concord#notes',
                 target: '_blank',
                 rel: 'noopener noreferrer'
             }, _('How To Use'))
@@ -1190,7 +1182,6 @@ return baseclass.extend({
     setClassicMode: setClassicMode,
     delegateClassic: delegateClassic,
     isSoftLoadingView: isSoftLoadingView,
-    loadTailscalePanel: loadTailscalePanel,
     navigateTo: navigateTo,
     createShell: createShell,
     createEnableBtn: createEnableBtn,

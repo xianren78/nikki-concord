@@ -87,7 +87,9 @@ schedule() (
     . "${NIKKIC_CRON_HELPER:-/etc/nikkic/scripts/cron.sh}"
     exec 6>>"$cron_lock"
     flock -x 6
+    migrating=0
     if [ "$requested" = migrate ]; then
+        migrating=1
         requested=$(normalize_cron "$(cron_lines cron)" || :)
         [ -n "$requested" ] || exit 0
     fi
@@ -104,6 +106,16 @@ schedule() (
     trap 'rm -rf "$work"' EXIT
     trap 'exit 1' HUP INT TERM
     cron_lines keep > "$work/next"
+    if [ "$requested" = off ]; then
+        rm -f "$base/schedule"
+    else
+        mkdir -p "$base"
+        printf '%s\n' "$requested" > "$base/schedule.new"
+        mv -f "$base/schedule.new" "$base/schedule"
+        if [ "$migrating" = 1 ] && [ ! -f "$runtime/started.flag" ]; then
+            requested=off
+        fi
+    fi
     if [ "$requested" != off ]; then
         printf '%s %s %s\n' "$requested" "$script" "$marker" >> "$work/next"
     fi
@@ -195,10 +207,12 @@ update() {
     live4=0 live6=0
     activation="$run/.profile/uci"
     if [ -f "$runtime/started.flag" ] && [ -f "$activation/nikkic_activation" ]; then
-        tables=$(nft list tables) || fail 'Could not read firewall tables'
-        if printf '%s\n' "$tables" | grep -Fxq 'table inet nikkic'; then
-            live4=$(uci -c "$activation" -P "$activation" -q get nikkic_activation.proxy.bypass_china_mainland_ip || :)
-            live6=$(uci -c "$activation" -P "$activation" -q get nikkic_activation.proxy.bypass_china_mainland_ip6 || :)
+        if [ ! -f "$runtime/hijack-guard" ]; then
+            tables=$(nft list tables) || fail 'Could not read firewall tables'
+            if printf '%s\n' "$tables" | grep -Fxq 'table inet nikkic'; then
+                live4=$(uci -c "$activation" -P "$activation" -q get nikkic_activation.proxy.bypass_china_mainland_ip || :)
+                live6=$(uci -c "$activation" -P "$activation" -q get nikkic_activation.proxy.bypass_china_mainland_ip6 || :)
+            fi
         fi
     fi
     rules_batch "$base/$next" > "$work/apply.nft"
@@ -217,6 +231,7 @@ update() {
 
 case "${1:-update}" in
     status) status ;;
+    configured) normalize_cron "$(cat "$base/schedule" 2>/dev/null || :)" || printf '%s\n' '0 3 * * *' ;;
     schedule) [ "$#" = 2 ]; schedule "$2" ;;
     migrate) schedule migrate >/dev/null ;;
     path) rules_path ;;

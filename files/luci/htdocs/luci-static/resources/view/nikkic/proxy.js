@@ -4,7 +4,6 @@
 'require network';
 'require tools.nikkic as nikkic';
 'require tools.nikkic-ui as ui';
-'require tools.nikkic-cn-bypass as cnBypass';
 
 function asList(val) {
     if (Array.isArray(val)) return val.filter(Boolean).map(String);
@@ -183,8 +182,7 @@ const proxySpec = {
             { id: 'router', label: _('Router Proxy') },
             { id: 'lan', label: _('LAN Proxy') },
             { id: 'bypass', label: _('Bypass') },
-            { id: 'misc', label: _('Misc') },
-            { id: 'tailscale', label: _('Tailscale') }
+            { id: 'misc', label: _('Misc') }
         ];
         let activeTab = 'main';
         let rendered = {};
@@ -346,7 +344,7 @@ const proxySpec = {
                 return E('div', { class: 'nk-ow-stack is-full', style: 'margin-top:0;' }, [card]);
             }
             if (id === 'bypass') {
-                return E('div', {}, [ui.renderFieldGrid([
+                return ui.renderFieldGrid([
                     { key: 'bypass_china_mainland_ip', label: _('Bypass China Mainland IP'), type: 'seg', options: ON_OFF },
                     { key: 'bypass_china_mainland_ip6', label: _('Bypass China Mainland IP6'), type: 'seg', options: ON_OFF },
                     { key: 'proxy_tcp_dport', label: _('Destination TCP Port to Proxy'), type: 'combo', mono: true, options: [
@@ -359,12 +357,7 @@ const proxySpec = {
                     ]},
                     { key: 'bypass_dscp', label: _('Bypass DSCP'), type: 'chips', list: true, placeholder: '0-63' },
                     { key: 'bypass_fwmark', label: _('Bypass FWMark'), type: 'chips', list: true, placeholder: '0x...' }
-                ], ctx), cnBypass.render(true)]);
-            }
-            if (id === 'tailscale') {
-                const panel = E('div', { 'role': 'status' }, _('Loading…'));
-                ui.loadTailscalePanel(panel, false);
-                return panel;
+                ], ctx);
             }
             return ui.renderFieldGrid([
                 { key: 'reserved_ip', label: _('Reserved IP'), type: 'chips', list: true, span: 3, placeholder: 'CIDR...' },
@@ -379,7 +372,7 @@ const proxySpec = {
         function renderTab(id) {
             activeTab = id;
             Object.keys(tabBtns).forEach(function (k) { tabBtns[k].classList.toggle('is-active', k === id); });
-            if (!rendered[id] || id === 'tailscale') rendered[id] = buildTab(id);
+            if (!rendered[id]) rendered[id] = buildTab(id);
             panelHost.replaceChildren(rendered[id]);
         }
 

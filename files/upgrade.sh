@@ -11,6 +11,7 @@ LOCK_DIR="${NIKKIC_UPGRADE_LOCK:-/tmp/nikkic-upgrade.lock}"
 LOCK_FILE="${LOCK_DIR}.flock"
 TMP_PARENT="${NIKKIC_UPGRADE_TMP:-/tmp}"
 OVERLAY_DIR="${NIKKIC_OVERLAY_DIR:-/overlay}"
+NEED_OVERLAY_KB="${NIKKIC_NEED_OVERLAY_KB:-0}"
 APK_WORLD="${NIKKIC_APK_WORLD:-/etc/apk/world}"
 APK_DB_LOCK="${NIKKIC_APK_DB_LOCK:-/lib/apk/db/lock}"
 APK_RECOVERY="${APK_WORLD}.nikkic-recovery"
@@ -248,14 +249,130 @@ fetch_release_info() {
     return "$rc"
 }
 
-check_space_kb() {
-    dir="$1"
-    need_kb="$2"
-    avail_kb=$(df -k "$dir" 2>/dev/null | awk 'NR==2 {print $4}')
-    case "$avail_kb" in
-        ''|*[!0-9]*) return 0 ;;
+# Read only control entries from the verified package produced by pack.py.
+package_control() {
+    case "$1" in
+        *.ipk) gzip -dc "$1" | tar -xOf - ./control.tar.gz | gzip -dc | tar -xOf - ./control ./postinst ;;
+        *.apk) gzip -dc "$1" | tar -xOf - .PKGINFO .post-upgrade ;;
+        *) return 1 ;;
     esac
-    [ "$avail_kb" -ge "$need_kb" ]
+}
+
+package_space() {
+    package_control "$1" 2>/dev/null | awk '
+        $1 == "Installed-Size:" { bytes = $2; count++ }
+        $1 == "size" && $2 == "=" { bytes = $3; count++ }
+        $1 == "#" && $2 == "nikkic-space-v1" {
+            blocks = $3; runtime = $4; hash = $5; raw = $6; seen++
+        }
+        END {
+            if (count != 1 || bytes !~ /^[1-9][0-9]*$/ || bytes > 2147483647) exit 1
+            kb = int((bytes + 1023) / 1024)
+            # Older releases lack the per-file rounding estimate.
+            if (!seen) { print kb + 1024, "legacy", "-"; exit }
+            if (seen != 1 || blocks !~ /^[1-9][0-9]*$/ || blocks + 0 < kb ||
+                blocks > 4194304 || runtime !~ /^(0|[1-9][0-9]*)$/ || runtime > 2097152 ||
+                length(hash) != 64 || hash !~ /^[a-f0-9]+$/) exit 1
+            if (raw != "" && (raw !~ /^[1-9][0-9]*$/ || raw > 2097152 || (runtime && raw != runtime))) exit 1
+            print blocks, runtime, hash, raw
+        }'
+}
+
+# Older packages contain either the plain executable or concord.gz.
+legacy_payload() {
+    case "$1" in
+        *.ipk) gzip -dc "$1" | tar -xOf - ./data.tar.gz | gzip -dc ;;
+        *.apk) gzip -dc "$1" ;;
+    esac
+}
+
+legacy_runtime_kb() {
+    local kb prefix=''
+    case "$1" in *.ipk) prefix=./ ;; esac
+    kb=$(legacy_payload "$1" | tar -xOf - "${prefix}usr/libexec/nikkic/concord.gz" |
+        gzip -dc | wc -c | awk '{print int(($1 + 1023) / 1024)}')
+    if [ "$kb" = 0 ]; then
+        legacy_payload "$1" | tar -tf - | grep -Fxq "${prefix}usr/libexec/nikkic/concord" || return 1
+    fi
+    printf '%s' "$kb"
+}
+
+preflight_error() {
+    write_state "error" "preflight" "$1" "$cur" "$latest" "$tag" "$asset" "0"
+    exit 1
+}
+
+plan_space() {
+    local plan running runtime storage package="$1"
+    plan=$(package_space "$1") || preflight_error "Cannot read package installation size"
+    set -- $plan
+    # opkg checks the full installed size. apk stages the new files before
+    # replacing the old ones. Keep 2 MiB for package records and filesystem overhead.
+    overlay_kb=$(( $1 + 2048 ))
+    runtime_kb=$2
+    # A local conversion needs both the new package payload and the replacement
+    # until verification and rename. Earlier packages cannot switch in place.
+    if [ -n "${4:-}" ]; then
+        storage=$(uci -q get nikkic.procd.core_storage 2>/dev/null || :)
+        if [ "$storage" = flash ] && [ "$runtime_kb" != 0 ]; then
+            overlay_kb=$((overlay_kb + $4))
+            runtime_kb=0
+        elif [ "$storage" = ram ] && [ "$runtime_kb" = 0 ]; then
+            overlay_kb=$((overlay_kb + $4 + 1024))
+            runtime_kb=$4
+        fi
+    fi
+    case "$NEED_OVERLAY_KB" in
+        ''|*[!0-9]*) preflight_error "Invalid overlay space minimum" ;;
+    esac
+    if [ "$NEED_OVERLAY_KB" -gt "$overlay_kb" ]; then overlay_kb=$NEED_OVERLAY_KB; fi
+    [ "$runtime_kb" != 0 ] || return 0
+    running=$(ubus -t 3 call service list '{"name":"nikkic"}' 2>/dev/null) || running=''
+    if [ -n "$running" ] && [ "$(printf '%s' "$running" | jsonfilter -e '@.nikkic.instances.nikkic.running')" != true ]; then
+        runtime_kb=0
+        return 0
+    fi
+    runtime=${NIKKIC_RUNTIME:-/var/run/nikkic}/concord
+    if [ "$runtime_kb" = legacy ]; then
+        runtime_kb=$(legacy_runtime_kb "$package" 2>/dev/null) || preflight_error "Cannot determine runtime core size"
+    elif [ -x "$runtime" ] && printf '%s  %s\n' "$3" "$runtime" | sha256sum -c - >/dev/null 2>&1; then
+        runtime_kb=0
+    fi
+}
+
+# Account for a shared filesystem once, including the case where /var/run
+# points into /tmp. The staged download is already reflected in df at install.
+check_space() {
+    local dir runtime error
+    dir=$OVERLAY_DIR
+    [ -d "$dir" ] || dir=/
+    runtime=${NIKKIC_RUNTIME:-/var/run/nikkic}
+    [ -d "$runtime" ] || runtime=${runtime%/*}
+    [ "$1" != 0 ] || dir=$TMP_PARENT
+    [ "$3" != 0 ] || runtime=$TMP_PARENT
+    error=$(
+        for path in "$dir" "$TMP_PARENT" "$runtime"; do
+            df -Pk "$path" 2>/dev/null | awk 'NR == 2 {print $1, $4}'
+        done | awk -v flash="$1" -v tmp="$2" -v core="$3" \
+            -v overlay="$dir" -v staging="$TMP_PARENT" -v runtime="$runtime" '
+            BEGIN {
+                size[1] = flash; size[2] = tmp; size[3] = core
+                path[1] = overlay; path[2] = staging; path[3] = runtime
+            }
+            NF != 2 || $2 !~ /^[0-9]+$/ { bad = 1 }
+            {
+                need[$1] += size[NR]
+                if (size[NR] && !label[$1]) label[$1] = path[NR]
+                if (!($1 in free) || $2 + 0 < free[$1]) free[$1] = $2 + 0
+            }
+            END {
+                if (NR != 3 || bad) { print "Cannot determine free space for upgrade"; exit 1 }
+                for (dev in need) if (free[dev] < need[dev]) {
+                    printf "Insufficient free space in %s (need %d KiB, available %d KiB)", label[dev], need[dev], free[dev]
+                    exit 1
+                }
+            }'
+    ) || preflight_error "$error"
 }
 
 apk_world_constraints() {
@@ -397,16 +514,9 @@ run_worker() {
         exit 0
     fi
 
-    need_tmp_kb=$(( (size / 1024) + 10240 ))
+    need_tmp_kb=$(( (size + 1023) / 1024 + 10240 ))
     [ "$need_tmp_kb" -lt 25600 ] && need_tmp_kb=25600
-    if ! check_space_kb "$TMP_PARENT" "$need_tmp_kb"; then
-        write_state "error" "preflight" "Insufficient free space in /tmp" "$cur" "$latest" "$tag" "$asset" "0"
-        exit 1
-    fi
-    if [ -d "$OVERLAY_DIR" ] && ! check_space_kb "$OVERLAY_DIR" 20480; then
-        write_state "error" "preflight" "Insufficient free space in /overlay (need >= 20 MiB)" "$cur" "$latest" "$tag" "$asset" "0"
-        exit 1
-    fi
+    check_space 0 "$need_tmp_kb" 0
 
     write_state "running" "downloading" "Downloading package and checksums..." "$cur" "$latest" "$tag" "$asset" "$$"
     if ! curl -fsSL --connect-timeout 15 --max-time 300 --retry 2 \
@@ -436,6 +546,8 @@ run_worker() {
         exit 1
     fi
 
+    plan_space "$work_dir/$asset"
+    check_space "$overlay_kb" 10240 "$runtime_kb"
     write_state "running" "installing" "Installing package..." "$cur" "$latest" "$tag" "$asset" "$$"
     pkg_mgr=$(detect_pkg_mgr)
     if [ "$pkg_mgr" = "opkg" ]; then
@@ -446,7 +558,11 @@ run_worker() {
                 write_state "error" "installing" "opkg update failed: ${err}" "$cur" "$latest" "$tag" "$asset" "0"
                 exit 1
             fi
+            if ! "$opkg_bin" install --noaction "${work_dir}/${asset}" >"${work_dir}/pkg.log" 2>&1; then
+                preflight_error "opkg simulation failed: $(tail -n 3 "$work_dir/pkg.log" | head -c 260)"
+            fi
         fi
+        check_space "$overlay_kb" 10240 "$runtime_kb"
         if ! "$opkg_bin" install "${work_dir}/${asset}" >"${work_dir}/pkg.log" 2>&1; then
             err=$(tail -n 3 "${work_dir}/pkg.log" 2>/dev/null | tr '\n' ' ' | head -c 260)
             write_state "error" "installing" "opkg install failed: ${err}" "$cur" "$latest" "$tag" "$asset" "0"
@@ -468,7 +584,11 @@ run_worker() {
             set -- --no-network --repositories-file /dev/null --wait 15 "$@"
         else
             set -- --cache-predownload --force-missing-repositories --timeout 20 --wait 15 "$@"
+            if ! "$apk_bin" add --simulate --allow-untrusted "$@" >"${work_dir}/pkg.log" 2>&1; then
+                preflight_error "apk simulation failed: $(tail -n 3 "$work_dir/pkg.log" | head -c 260)"
+            fi
         fi
+        check_space "$overlay_kb" 10240 "$runtime_kb"
         if ! save_apk_recovery "$latest" "$cur" "$previous_world"; then
             write_state "error" "installing" "Could not save APK version constraints" "$cur" "$latest" "$tag" "$asset" "0"
             exit 1
@@ -488,7 +608,12 @@ run_worker() {
         return
     fi
 
-    complete_upgrade
+    actual=$(installed_version)
+    if [ "$actual" != "$latest" ]; then
+        write_state "error" "installing" "opkg installed version does not match the upgrade target" "$actual" "$latest" "$tag" "$asset" "0"
+        exit 1
+    fi
+    complete_upgrade "$actual"
 }
 
 legacy_worker_running() {

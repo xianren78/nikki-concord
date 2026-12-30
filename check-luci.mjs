@@ -48,8 +48,16 @@ assert.ok(acl['luci-app-nikkic'].read.ubus['luci.nikkic'].includes('overview'));
 assert.ok(acl['luci-app-nikkic'].read.ubus['luci.nikkic'].includes('profile_stats'));
 assert.ok(acl['luci-app-nikkic'].read.ubus['luci.nikkic'].includes('yaml_defaults'));
 assert.ok(acl['luci-app-nikkic'].write.ubus['luci.nikkic'].includes('upgrade_app'));
-assert.ok(acl['luci-app-nikkic'].read.ubus['luci.nikkic'].includes('tailscale_status'));
-assert.ok(acl['luci-app-nikkic'].write.ubus['luci.nikkic'].includes('tailscale_action'));
+for (const method of ['tailscale_status', 'cn_bypass_status', 'cn_bypass_schedule']) {
+    for (const mode of ['read', 'write'])
+        assert.ok(!acl['luci-app-nikkic'][mode].ubus['luci.nikkic'].includes(method));
+}
+await assert.rejects(readFile(resources + '/tools/nikkic-cn-bypass.js'), { code: 'ENOENT' });
+for (const prefix of ['', 'classic/']) {
+    const source = await readFile(resources + '/view/nikkic/' + prefix + 'app.js', 'utf8');
+    for (const token of ['core_storage', 'Core: RAM', 'Core: Flash']) assert.ok(source.includes(token));
+}
+assert.ok(!acl['luci-app-nikkic'].write.ubus['luci.nikkic'].includes('tailscale_action'));
 assert.ok(!acl['luci-app-nikkic'].read.ubus['luci.nikkic'].includes('tailscale_action'));
 assert.ok(acl['luci-app-nikkic'].write.ubus['luci.nikkic'].includes('delete_profile'));
 assert.equal(acl['luci-app-nikkic'].write.ubus.rc, undefined);
@@ -239,13 +247,21 @@ let pollStatus;
 let statusColumns;
 let reloadAction;
 let checkUpdateAction;
+let installedStorage = 'flash';
+let storageField;
 function field() {
     return { depends() {}, value() {} };
 }
 function section(type) {
     return {
         tab() {},
-        taboption: field,
+        taboption(tab, _type, name) {
+            if (name !== 'core_storage') return field();
+            assert.equal(type, 'procd');
+            assert.equal(tab, 'general');
+            storageField = { modes: [], value(mode) { this.modes.push(mode); } };
+            return storageField;
+        },
         option(_type, name) {
             const item = field();
             if (type === 'status')
@@ -272,7 +288,7 @@ const view = new Function('view', 'form', 'uci', 'poll', 'nikkic', 'E', 'documen
     } },
     { load() {}, sections: () => [] },
     { add: (callback) => { pollStatus = callback; } },
-    { status: () => app.status(), version: async () => ({ app: '0.1.0-r24' }), listProfiles: async () => [],
+    { status: () => app.status(), version: async () => ({ app: '0.1.0-r24', core_storage: installedStorage }), listProfiles: async () => [],
         configWarnings: () => app.configWarnings(), reload: () => app.reload(),
         checkUpdate: () => app.checkUpdate(), upgradeStatus: () => app.upgradeStatus(),
         statusDuringUpgrade: (...args) => app.statusDuringUpgrade?.(...args) ?? args[0],
@@ -287,6 +303,9 @@ const view = new Function('view', 'form', 'uci', 'poll', 'nikkic', 'E', 'documen
     luci
 );
 const [warningBox, updateBox] = await view.render(await view.load());
+assert.deepEqual(storageField.modes, ['flash', 'ram']);
+assert.equal(storageField.default, 'flash');
+assert.equal(storageField.rmempty, false);
 assert.equal(warningBox.hidden, false);
 assert.equal(updateBox.hidden, true);
 assert.equal(warningBox.children[0].children, 'Concord configuration warnings (1)');
@@ -359,7 +378,9 @@ assert.equal(statusElement.value, 'Running');
 readStatus = () => { throw new Error('Temporary RPC failure'); };
 await pollStatus();
 assert.equal(statusElement.value, 'Status unavailable');
+installedStorage = 'ram';
 view.render(await view.load());
+assert.equal(storageField.default, 'ram');
 assert.equal(initialStatus.cfgvalue().value, 'Status unavailable');
 
 readStatus = () => ({ running: false });
@@ -493,6 +514,8 @@ const modernAppSrc = await readFile(resources + '/view/nikkic/app.js', 'utf8');
 assert.match(modernAppSrc, /Switch to Classic UI/);
 assert.doesNotMatch(modernAppSrc, /tailscale\.render/);
 assert.doesNotMatch(viewSource, /tailscale\.render/);
+let modernShellOptions, modernDirty;
+const storageChanges = [];
 let modernPoll;
 let modernStatus;
 let modernFeed;
@@ -502,7 +525,7 @@ let finishModernReload;
 const modernElements = [];
 const modernOverviewFlags = [];
 const modernApp = new Function('view', 'uci', 'nikkic', 'ui', 'E', '_', modernAppSrc)(
-    { extend: (x) => x }, { get() {}, sections: () => modernSubscriptions }, {
+    { extend: (x) => x }, { get() {}, set: (...args) => storageChanges.push(args), sections: () => modernSubscriptions }, {
         ...app,
         reload: () => new Promise((resolve) => { finishModernReload = resolve; }),
         overview: async (flags) => {
@@ -513,7 +536,11 @@ const modernApp = new Function('view', 'uci', 'nikkic', 'ui', 'E', '_', modernAp
         },
     }, {
         isClassicMode: () => false,
-        createShell: () => ({
+        commitUci: async () => {},
+        saveWithSmartReload: (_shell, save) => save(),
+        createShell: (options) => (modernShellOptions = options, {
+            isRunning: () => !!modernStatus?.running,
+            setDirtyCount: (n) => { modernDirty = n; },
             content: { appendChild() {} },
             applyStatus: (status) => { modernStatus = status; },
             endBusy: (status) => { modernStatus = status; },
@@ -570,6 +597,23 @@ await reloading;
 assert.deepEqual(modernOverviewFlags, ['s']);
 assert.equal(nodeCounter.textContent, '16');
 assert.equal(ruleSetCounter.textContent, '8');
+const storageSelect = modernElements.find((element) => element.attrs?.class === 'nk-core-storage');
+const versionGroup = modernElements.find((element) => element.attrs?.class === 'nk-ver-group');
+assert.equal(versionGroup.children[2], storageSelect);
+assert.equal(storageSelect.value, 'ram');
+storageSelect.value = 'flash';
+storageSelect.attrs.change();
+assert.equal(modernDirty, 1);
+assert.equal(storageChanges.length, 0, 'selection alone must not migrate the core');
+modernShellOptions.onReset();
+assert.equal(storageSelect.value, 'ram');
+assert.equal(modernDirty, 0);
+storageSelect.value = 'flash';
+storageSelect.attrs.change();
+await modernShellOptions.onSave();
+assert.deepEqual(storageChanges, [['nikkic', 'procd', 'core_storage', 'flash']]);
+assert.equal(modernDirty, 0);
+console.log('PASS storage selector beside version follows Save and Reset');
 console.log('PASS reloading service refreshes the existing profile card in place');
 const profileViewSource = await readFile(resources + '/view/nikkic/profile.js', 'utf8');
 assert.match(profileViewSource, /uci\.add\('nikkic',\s*'subscription',\s*ui\.subscriptionSectionName\(\)\)/);
@@ -602,65 +646,16 @@ await new Promise(setImmediate);
 assert.equal(profileElements.findLast((element) => element.attrs.class === 'nk-cfg-sub is-err')?.children, 'Update failed');
 assert.doesNotMatch(profileElements.findLast((element) => element.attrs.title === 'Update').attrs.class, /is-spinning/);
 console.log('PASS subscription download failures stop the spinner without replacing unknown counts with zero');
-const tsnetSrc = await readFile(resources + '/tools/nikkic-tailscale.js', 'utf8');
-for (const classic of [false, true]) {
-    let state = { supported: true, installed: false, enabled: false, state: 'idle' };
-    const actions = [];
-    const nodes = [];
-    let scheduled;
-    const component = new Function('baseclass', 'nikkic', 'E', '_', 'setTimeout', 'clearTimeout', tsnetSrc)(
-        { extend: (x) => x },
-        {
-            tailscaleStatus: async () => state,
-            tailscaleAction: async (action) => {
-                actions.push(action);
-                if (action === 'download') return { ...state, state: 'downloading' };
-                state = { ...state, enabled: action === 'enable' };
-                return state;
-            }
-        },
-        (tag, attrs, children) => {
-            const node = { tag, attrs, children, isConnected: true };
-            nodes.push(node);
-            return node;
-        },
-        (message) => message,
-        (callback) => { scheduled = callback; },
-        () => { scheduled = null; }
-    );
-    const row = component.render(classic);
-    assert.match(row.attrs.style, /display:flex.*flex-wrap:wrap/);
-    assert.deepEqual(row.children.map((n) => n.tag), ['button', 'label', 'span', 'span']);
-    await Promise.resolve();
-    const toggle = nodes.find((n) => n.attrs?.type === 'checkbox');
-    const download = nodes.find((n) => n.tag === 'button');
-    assert.equal(toggle.disabled, true);
-    assert.equal(download.disabled, false);
-    await download.attrs.click();
-    assert.equal(download.disabled, true);
-    state = { ...state, installed: true };
-    scheduled();
-    await Promise.resolve();
-    assert.equal(toggle.disabled, false);
-    toggle.checked = true;
-    await toggle.attrs.change();
-    assert.equal(toggle.checked, true);
-    toggle.checked = false;
-    await toggle.attrs.change();
-    assert.equal(toggle.checked, false);
-    assert.deepEqual(actions, ['download', 'enable', 'disable']);
-}
-console.log('PASS both LuCI settings download, poll, enable and disable Tailscale');
+for (const legacy of [resources + '/tools/nikkic-tailscale.js', root + '/etc/nikkic/scripts/tailscale.sh'])
+    await assert.rejects(readFile(legacy), { code: 'ENOENT' });
+assert.doesNotMatch(await readFile(resources + '/tools/nikkic-ui.js', 'utf8'), /tailscale/i);
 
 const modernProxy = await readFile(resources + '/view/nikkic/proxy.js', 'utf8');
 const classicProxy = await readFile(resources + '/view/nikkic/classic/proxy.js', 'utf8');
-assert.doesNotMatch(modernProxy, /require tools\.nikkic-tailscale/, 'modern Proxy Config must load without Tailscale');
-assert.doesNotMatch(classicProxy, /require tools\.nikkic-tailscale/, 'classic Proxy Config must load without Tailscale');
-assert.match(classicProxy, /s\.tab\('misc'[^]*s\.tab\('tailscale',\s*_\('Tailscale'\)\)/);
-assert.match(classicProxy, /s\.taboption\('tailscale',\s*form\.DummyValue,\s*'_tailscale'[^]*cbi-tab-active[^]*loadTailscalePanel\(panel,\s*true\)/);
+for (const source of [modernProxy, classicProxy]) assert.doesNotMatch(source, /tailscale/i);
+assert.match(classicProxy, /s\.tab\('misc'/);
 
 const proxyButtons = [];
-let tsnetRenders = 0;
 function proxyElement(tag, attrs = {}, children = []) {
     const node = {
         children, classList: { toggle() {} },
@@ -680,74 +675,18 @@ const proxyView = new Function('view', 'ui', 'uci', 'E', '_', modernProxy)(
         }),
         renderFieldGrid: () => proxyElement('div'),
         attachStatusPoll() {},
-        loadTailscalePanel: (_panel, classic) => { assert.equal(classic, false); tsnetRenders++; },
     },
     { get() {}, sections: () => [] },
     proxyElement,
     (s) => s
 );
 proxyView.render([]);
-assert.deepEqual(proxyButtons.slice(-2).map(([label]) => label), ['Misc', 'Tailscale']);
-assert.equal(tsnetRenders, 0, 'Tailscale status is first requested when its tab opens');
+assert.equal(proxyButtons.at(-1)[0], 'Misc');
 proxyButtons.at(-1)[1]();
-proxyButtons.at(-2)[1]();
-proxyButtons.at(-1)[1]();
-assert.equal(tsnetRenders, 2, 'reopening Tailscale refreshes its status after leaving the tab');
-console.log('PASS both Proxy Config views put Tailscale after Misc');
-assert.match(modernProxy, /cnBypass\.render\(true\)/);
-assert.match(classicProxy, /'bypass',\s*form\.DummyValue,\s*'_cn_bypass_sources'/);
-assert.match(classicProxy, /renderWidget\s*=\s*function\s*\(\)\s*\{\s*return cnBypass\.render\(\);\s*\}/);
-assert.ok(acl['luci-app-nikkic'].read.ubus['luci.nikkic'].includes('cn_bypass_status'));
-assert.ok(acl['luci-app-nikkic'].write.ubus['luci.nikkic'].includes('cn_bypass_schedule'));
-assert.ok(!acl['luci-app-nikkic'].read.ubus['luci.nikkic'].includes('cn_bypass_schedule'));
-const cnBypassSrc = await readFile(resources + '/tools/nikkic-cn-bypass.js', 'utf8');
-const cnNodes = [];
-const cnSchedules = [];
-const cnSource = 'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/cn.list';
-const cnBypass = new Function('baseclass', 'nikkic', 'E', '_', cnBypassSrc)(
-    { extend: (options) => options },
-    {
-        cnBypassStatus: async () => ({ ok: true, cron: '23 5 * * *', source: cnSource }),
-        cnBypassSchedule: async (cron) => {
-            cnSchedules.push(cron);
-            return { ok: true, cron: cron === 'off' ? '' : cron, source: cnSource };
-        }
-    },
-    (tag, attrs, children) => {
-        const node = { tag, attrs, children };
-        cnNodes.push(node);
-        return node;
-    },
-    (message) => message
-);
-cnBypass.render(true);
-await Promise.resolve();
-assert.deepEqual(cnNodes.filter((n) => n.tag === 'a').map((n) => n.href), [cnSource, cnSource]);
-const cnToggle = cnNodes.find((n) => n.attrs?.type === 'checkbox');
-const cnCron = cnNodes.find((n) => n.attrs?.type === 'text');
-const cnSave = cnNodes.find((n) => n.tag === 'button');
-assert.equal(cnToggle.checked, true);
-assert.equal(cnCron.value, '23 5 * * *');
-assert.equal(cnToggle.attrs.class, 'nk-check');
-assert.equal(cnCron.attrs.class, 'nk-input nk-mono');
-assert.equal(cnSave.attrs.class, 'nk-btn nk-btn-primary');
-cnCron.value = '25:00';
-await cnSave.attrs.click();
-assert.deepEqual(cnSchedules, []);
-cnCron.value = ' 7 3 * * Mon,Fri ';
-await cnSave.attrs.click();
-cnToggle.checked = false;
-cnToggle.attrs.change();
-assert.equal(cnCron.disabled, true);
-await cnSave.attrs.click();
-assert.deepEqual(cnSchedules, ['7 3 * * Mon,Fri', 'off']);
-cnNodes.length = 0;
-cnBypass.render();
-await Promise.resolve();
-assert.equal(cnNodes.find((n) => n.attrs?.type === 'checkbox').attrs.class, '');
-assert.equal(cnNodes.find((n) => n.attrs?.type === 'text').value, '23 5 * * *');
-assert.match(cnNodes.find((n) => n.tag === 'button').attrs.class, /cbi-button/);
-console.log('PASS both LuCI bypass tabs share a Cron schedule and use their own controls');
+console.log('PASS both Proxy Config views omit the Tailscale panel and keep Misc');
+assert.doesNotMatch(modernProxy, /cnBypass\.render/);
+assert.doesNotMatch(classicProxy, /_cn_bypass_sources|cnBypass\.render/);
+console.log('PASS both LuCI bypass tabs keep CN IP list updates silent in the background');
 
 
 assert.doesNotMatch(modernAppSrc, /env_go_max_procs|test_profile/);

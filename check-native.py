@@ -39,6 +39,12 @@ def local(path, payload=None):
     return subprocess.check_output(args + ["http://localhost" + path])
 
 
+def check_native_selection():
+    assert json.loads(api("GET", "/proxies/G"))["now"] == "REJECT"
+    assert json.loads((home / "selected.bin").read_text())["G"] == "REJECT"
+    assert not (root / "selections.json").exists()
+
+
 def check_conflicts():
     original = (home / "config.yaml").read_bytes()
     with socket.socket() as tcp, socket.socket(type=socket.SOCK_DGRAM) as udp:
@@ -52,6 +58,7 @@ def check_conflicts():
                       f"dns:\n  enable: true\n  listen: 127.0.0.1:{dns}\n  nameserver: [1.1.1.1]\n"]:
             api("PUT", "/configs?force=true", {"payload": extra + config.read_text()}, expected=400)
             assert (home / "config.yaml").read_bytes() == original
+            check_native_selection()
             health = json.loads(local("/health?activation=1"))
             assert health["currentProfile"] and not health["serviceFault"], health
     # The same port must work after the blocker is removed.
@@ -86,11 +93,12 @@ def check(second, tls=False):
             assert api("GET", "/ui/", auth=False, tls=True) == b"native-panel"
         if not second:
             api("PUT", "/proxies/G", {"name": "REJECT"}, expected=204)
-            assert json.loads((home / "selected.bin").read_text())["G"] == "REJECT"
+            check_native_selection()
             check_conflicts()
             local("/configs", {"payload": config.read_text()})
-        assert json.loads(api("GET", "/proxies/G"))["now"] == "REJECT"
-        assert not (root / "selections.json").exists()
+            health = json.loads(local("/health?activation=1"))
+            assert health["currentProfile"] and not health["serviceFault"], health
+        check_native_selection()
     finally:
         if proc.poll() is None:
             proc.terminate()

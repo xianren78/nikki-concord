@@ -15,8 +15,7 @@ fi
 
 /etc/nikkic/scripts/first-boot.sh
 /etc/nikkic/scripts/firewall-register.sh
-/etc/nikkic/scripts/cn-bypass.sh migrate ||
-    echo 'Could not migrate the mainland IP update schedule. Re-save it in LuCI.' >&2
+/etc/nikkic/scripts/cn-bypass.sh migrate || :
 /etc/init.d/nikkic enable
 if [ -x /etc/init.d/ucitrack ] && ubus -t 2 list service | grep -qx service; then
     /etc/init.d/ucitrack reload
@@ -25,6 +24,7 @@ if [ -n "$upgrade_pid" ] && ! /etc/init.d/nikkic reload after-upgrade "$upgrade_
     upgrade_status=1
     echo 'Nikki Concord could not restart after upgrade. Check the service logs.' >&2
 fi
+rm -f /etc/nikkic/tsnet/libconcord_tsnet-*.so
 rm -f /tmp/luci-indexcache /tmp/luci-indexcache.*
 rm -rf /tmp/luci-modulecache/
 

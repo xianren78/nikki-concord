@@ -1,0 +1,1298 @@
+msgid "API Listen"
+msgstr "API-Listenadresse"
+
+msgid "API Secret"
+msgstr "API-Schlüssel"
+
+msgid "API TLS Cert"
+msgstr "TLS-Zertifikat der API"
+
+msgid "API TLS ECH Key"
+msgstr "TLS-ECH-Schlüssel der API"
+
+msgid "API TLS Key"
+msgstr "TLS-Schlüssel der API"
+
+msgid "API TLS Listen"
+msgstr "TLS-Listenadresse der API"
+
+msgid "Access Control"
+msgstr "Zugriffskontrolle"
+
+msgid "Adaptive Replacement Cache (ARC)"
+msgstr "Adaptiver Ersetzungscache (ARC)"
+
+msgid "Address Space Size Hard Limit"
+msgstr "Adressraum (hartes Limit)"
+
+msgid "Address Space Size Soft Limit"
+msgstr "Adressraum (weiches Limit)"
+
+msgid "All Port"
+msgstr "Alle Ports"
+
+msgid "Allow Lan"
+msgstr "LAN-Zugriff erlauben"
+
+msgid "Allow Mode"
+msgstr "Zulassungsmodus"
+
+msgid "App Config"
+msgstr "App-Einstellungen"
+
+msgid "App Log"
+msgstr "App-Protokoll"
+
+msgid "App Version"
+msgstr "App-Version"
+
+msgid "Append Rule"
+msgstr "Regel anhängen"
+
+msgid "Append Rule Provider"
+msgstr "Regelquelle anhängen"
+
+msgid "Behavior"
+msgstr "Verhalten"
+
+msgid "Block Mode"
+msgstr "Sperrmodus"
+
+msgid "Bypass"
+msgstr "Umgehung"
+
+msgid "Bypass China Mainland IP"
+msgstr "IPv4-Adressen in Festlandchina umgehen"
+
+msgid "Bypass China Mainland IP6"
+msgstr "IPv6-Adressen in Festlandchina umgehen"
+
+msgid "Bypass DSCP"
+msgstr "DSCP umgehen"
+
+msgid "Bypass FWMark"
+msgstr "FWMark umgehen"
+
+msgid "CGroup"
+msgstr "CGroup"
+
+msgid "Choose File"
+msgstr "Datei auswählen"
+
+msgid "Choose Profile"
+msgstr "Profil auswählen"
+
+msgid "Clear At Stop"
+msgstr "Beim Stoppen leeren"
+
+msgid "Clear Log"
+msgstr "Protokoll leeren"
+
+msgid "Commonly Used Port"
+msgstr "Häufig verwendete Ports"
+
+msgid "Core Log"
+msgstr "Kernprotokoll"
+
+msgid "Core Only"
+msgstr "Nur Kern"
+
+msgid "Core Status"
+msgstr "Kernstatus"
+
+msgid "Core Version"
+msgstr "Kernversion"
+
+msgid "DNS"
+msgstr "DNS"
+
+msgid "DNS Cache Algorithm"
+msgstr "DNS-Cache-Verfahren"
+
+msgid "DNS Config"
+msgstr "DNS-Einstellungen"
+
+msgid "DNS Listen"
+msgstr "DNS-Listenadresse"
+
+msgid "DNS Mode"
+msgstr "DNS-Modus"
+
+msgid "Debug Log"
+msgstr "Debug-Protokoll"
+
+msgid "Destination IP"
+msgstr "Ziel-IP"
+
+msgid "Destination IP Geo"
+msgstr "GeoIP des Ziels"
+
+msgid "Destination Port"
+msgstr "Zielport"
+
+msgid "Destination TCP Port to Proxy"
+msgstr "TCP-Zielports für Proxy"
+
+msgid "Destination UDP Port to Proxy"
+msgstr "UDP-Zielports für Proxy"
+
+msgid "Device Name"
+msgstr "Gerätename"
+
+msgid "Direct Mode"
+msgstr "Direktmodus"
+
+msgid "Direct Nameserver Follow Policy"
+msgstr "DNS-Richtlinie auch für direkte Verbindungen anwenden"
+
+msgid "Disable"
+msgstr "Deaktivieren"
+
+msgid "Disable ECN of quic-go"
+msgstr "ECN für quic-go deaktivieren"
+
+msgid "Disable GSO of quic-go"
+msgstr "GSO für quic-go deaktivieren"
+
+msgid "Disable Loopback Detector"
+msgstr "Loopback-Erkennung deaktivieren"
+
+msgid "Disable TCP Keep Alive"
+msgstr "TCP-Keepalive deaktivieren"
+
+msgid "DoH Prefer HTTP/3"
+msgstr "HTTP/3 für DoH bevorzugen"
+
+msgid "Domain Name"
+msgstr "Domainname"
+
+msgid "Domain Name Geo"
+msgstr "GeoSite der Domain"
+
+msgid "Domain Name Keyword"
+msgstr "Schlüsselwort im Domainnamen"
+
+msgid "Domain Name Regex"
+msgstr "Regulärer Ausdruck für Domainnamen"
+
+msgid "Domain Name Suffix"
+msgstr "Domain-Endung"
+
+msgid "Domain Name Wildcard"
+msgstr "Domain mit Platzhaltern"
+
+msgid "Edit Authentications"
+msgstr "Zugangsdaten bearbeiten"
+
+msgid "Edit DNS Hijacks"
+msgstr "DNS-Umleitungen bearbeiten"
+
+msgid "Edit Fake-IP Filters"
+msgstr "Fake-IP-Filter bearbeiten"
+
+msgid "Edit Hosts"
+msgstr "Hosts bearbeiten"
+
+msgid "Edit Nameserver Policies"
+msgstr "DNS-Richtlinien bearbeiten"
+
+msgid "Edit Nameservers"
+msgstr "Nameserver bearbeiten"
+
+msgid "Edit Proxy Server Nameserver Policies"
+msgstr "DNS-Richtlinien für Proxyserver bearbeiten"
+
+msgid "Edit Rule Providers"
+msgstr "Regelquellen bearbeiten"
+
+msgid "Edit Rules"
+msgstr "Regeln bearbeiten"
+
+msgid "Edit Subscription"
+msgstr "Abonnement bearbeiten"
+
+msgid "Editor"
+msgstr "Editor"
+
+msgid "Enable"
+msgstr "Aktivieren"
+
+msgid "Environment Variable Config"
+msgstr "Umgebungsvariablen"
+
+msgid "Expire At"
+msgstr "Gültig bis"
+
+msgid "External Control Config"
+msgstr "Externe Steuerung"
+
+msgid "Fake-IP Cache"
+msgstr "Fake-IP-Cache"
+
+msgid "Fake-IP Filter Mode"
+msgstr "Fake-IP-Filtermodus"
+
+msgid "Fake-IP Ping Hijack"
+msgstr "Ping für Fake-IP abfangen"
+
+msgid "Fake-IP Range"
+msgstr "Fake-IP-Bereich"
+
+msgid "Fake-IP TTL"
+msgstr "Fake-IP-TTL"
+
+msgid "Fake-IP6 Range"
+msgstr "Fake-IPv6-Bereich"
+
+msgid "Fast Reload"
+msgstr "Schnell neu laden"
+
+msgid "File Format"
+msgstr "Dateiformat"
+
+msgid "File Path"
+msgstr "Dateipfad"
+
+msgid "File Size Limit"
+msgstr "Maximale Dateigröße"
+
+msgid "File for Mixin"
+msgstr "Datei für Mixin"
+
+msgid "File:"
+msgstr "Datei:"
+
+msgid "Force Sniff Domain Name"
+msgstr "Domain-Erkennung erzwingen"
+
+msgid "GSO"
+msgstr "GSO"
+
+msgid "GSO Max Size"
+msgstr "Maximale GSO-Größe"
+
+msgid "General Config"
+msgstr "Allgemeine Einstellungen"
+
+msgid "Generate & Download"
+msgstr "Erstellen und herunterladen"
+
+msgid "GeoData Loader"
+msgstr "GeoData-Ladeverfahren"
+
+msgid "GeoIP Format"
+msgstr "GeoIP-Format"
+
+msgid "GeoIP(ASN) Url"
+msgstr "GeoIP-URL (ASN)"
+
+msgid "GeoIP(DAT) Url"
+msgstr "GeoIP-URL (DAT)"
+
+msgid "GeoIP(MMDB) Url"
+msgstr "GeoIP-URL (MMDB)"
+
+msgid "GeoSite Url"
+msgstr "GeoSite-URL"
+
+msgid "GeoX Auto Update"
+msgstr "GeoX automatisch aktualisieren"
+
+msgid "GeoX Config"
+msgstr "GeoX-Einstellungen"
+
+msgid "GeoX Update Interval"
+msgstr "GeoX-Aktualisierungsintervall"
+
+msgid "Global Mode"
+msgstr "Globaler Modus"
+
+msgid "Grant access to nikki procedures"
+msgstr "Zugriff auf Nikki-Funktionen gewähren"
+
+msgid "Group"
+msgstr "Gruppe"
+
+msgid "HTTP Port"
+msgstr "HTTP-Port"
+
+msgid "Heap Size Hard Limit"
+msgstr "Heap-Größe (hartes Limit)"
+
+msgid "Heap Size Soft Limit"
+msgstr "Heap-Größe (weiches Limit)"
+
+msgid "How To Use"
+msgstr "Anleitung"
+
+msgid "IPv4 DNS Hijack"
+msgstr "DNS-Umleitung für IPv4"
+
+msgid "IPv4 Proxy"
+msgstr "IPv4-Proxy"
+
+msgid "IPv6 DNS Hijack"
+msgstr "DNS-Umleitung für IPv6"
+
+msgid "IPv6 Proxy"
+msgstr "IPv6-Proxy"
+
+msgid "Ignore Sniff Domain Name"
+msgstr "Domains von der Erkennung ausschließen"
+
+msgid "Inbound Config"
+msgstr "Eingehende Verbindungen"
+
+msgid "Inbound Interface"
+msgstr "Eingangsschnittstelle"
+
+msgid "LAN Proxy"
+msgstr "LAN-Proxy"
+
+msgid "Least Recently Used (LRU)"
+msgstr "Am längsten ungenutzt (LRU)"
+
+msgid "Local"
+msgstr "Lokal"
+
+msgid "Log"
+msgstr "Protokoll"
+
+msgid "Log Config"
+msgstr "Protokolleinstellungen"
+
+msgid "Log Level"
+msgstr "Protokollstufe"
+
+msgid "MTU"
+msgstr "MTU"
+
+msgid "Match Process"
+msgstr "Prozess abgleichen"
+
+msgid "Matcher"
+msgstr "Abgleichskriterium"
+
+msgid "Memory Conservative Loader"
+msgstr "Speichersparendes Ladeverfahren"
+
+msgid "Misc"
+msgstr "Sonstiges"
+
+msgid "Mixed Port"
+msgstr "Kombinierter Port"
+
+msgid "Mixin Config"
+msgstr "Mixin-Einstellungen"
+
+msgid "Mixin File Content"
+msgstr "Inhalt der Mixin-Datei"
+
+msgid "Mixin Option"
+msgstr "Mixin-Option"
+
+msgid "Mode"
+msgstr "Modus"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Nameserver"
+msgstr "Nameserver"
+
+msgid "Nikki"
+msgstr "Nikki"
+
+msgid "No Resolve"
+msgstr "Nicht auflösen"
+
+msgid "Node"
+msgstr "Knoten"
+
+msgid "Not Running"
+msgstr "Inaktiv"
+
+msgid "Number of Open Files Hard Limit"
+msgstr "Offene Dateien (hartes Limit)"
+
+msgid "Number of Open Files Soft Limit"
+msgstr "Offene Dateien (weiches Limit)"
+
+msgid "Number of Processes Hard Limit"
+msgstr "Prozesse (hartes Limit)"
+
+msgid "Number of Processes Soft Limit"
+msgstr "Prozesse (weiches Limit)"
+
+msgid "Open Dashboard"
+msgstr "Dashboard öffnen"
+
+msgid "Outbound Interface"
+msgstr "Ausgangsschnittstelle"
+
+msgid "Overwrite Authentication"
+msgstr "Zugangsdaten überschreiben"
+
+msgid "Overwrite DNS Hijack"
+msgstr "DNS-Umleitungen überschreiben"
+
+msgid "Overwrite Destination"
+msgstr "Ziel überschreiben"
+
+msgid "Overwrite Fake-IP Filter"
+msgstr "Fake-IP-Filter überschreiben"
+
+msgid "Overwrite Force Sniff Domain Name"
+msgstr "Erzwungene Domain-Erkennung überschreiben"
+
+msgid "Overwrite Hosts"
+msgstr "Hosts überschreiben"
+
+msgid "Overwrite Ignore Sniff Domain Name"
+msgstr "Ausnahmen für die Domain-Erkennung überschreiben"
+
+msgid "Overwrite Nameserver"
+msgstr "Nameserver überschreiben"
+
+msgid "Overwrite Nameserver Policy"
+msgstr "DNS-Richtlinien überschreiben"
+
+msgid "Overwrite Proxy Server Nameserver Policy"
+msgstr "DNS-Richtlinien für Proxyserver überschreiben"
+
+msgid "Overwrite Sniff By Protocol"
+msgstr "Protokollabhängige Erkennung überschreiben"
+
+msgid "Password"
+msgstr "Passwort"
+
+msgid "Please go to the editor tab to edit the file for mixin"
+msgstr "Bearbeiten Sie die Mixin-Datei im Tab „Editor“."
+
+msgid "Port"
+msgstr "Port"
+
+msgid "Prefer"
+msgstr "Bevorzugen"
+
+msgid "Process Name"
+msgstr "Prozessname"
+
+msgid "Profile"
+msgstr "Profil"
+
+msgid "Profile for Startup"
+msgstr "Startprofil"
+
+msgid "Protocol"
+msgstr "Protokolltyp"
+
+msgid "Proxy"
+msgstr "Proxy"
+
+msgid "Proxy Config"
+msgstr "Proxy-Einstellungen"
+
+msgid "Proxy Provider:"
+msgstr "Proxy-Anbieter:"
+
+msgid "RLIMIT Config"
+msgstr "Ressourcenlimits (RLIMIT)"
+
+msgid "Redirect Mode"
+msgstr "Umleitungsmodus"
+
+msgid "Redirect Port"
+msgstr "Umleitungsport"
+
+msgid "Reload Service"
+msgstr "Dienst neu laden"
+
+msgid "Remote"
+msgstr "Entfernt"
+
+msgid "Reserved IP"
+msgstr "Reservierte IPv4-Adressen"
+
+msgid "Reserved IP6"
+msgstr "Reservierte IPv6-Adressen"
+
+msgid "Respect Rules"
+msgstr "Regeln beachten"
+
+msgid "Restart Service"
+msgstr "Dienst neu starten"
+
+msgid "Router Proxy"
+msgstr "Router-Proxy"
+
+msgid "Rule Config"
+msgstr "Regeleinstellungen"
+
+msgid "Rule Mode"
+msgstr "Regelmodus"
+
+msgid "Rule Provider:"
+msgstr "Regelquelle:"
+
+msgid "Rule Set"
+msgstr "Regelsatz"
+
+msgid "Running"
+msgstr "Aktiv"
+
+msgid "SOCKS Port"
+msgstr "SOCKS-Port"
+
+msgid "Safe Paths"
+msgstr "Sichere Pfade"
+
+msgid "Save Proxy Selection"
+msgstr "Proxy-Auswahl speichern"
+
+msgid "Scheduled Clear"
+msgstr "Geplantes Leeren"
+
+msgid "Scheduled Clear Cron"
+msgstr "Cron-Zeitplan zum Leeren"
+
+msgid "Scheduled Clear Size Limit"
+msgstr "Größenlimit für geplantes Leeren"
+
+msgid "Scheduled Clear Size Limit Unit"
+msgstr "Einheit des Größenlimits"
+
+msgid "Scheduled Restart"
+msgstr "Geplanter Neustart"
+
+msgid "Scheduled Restart Cron"
+msgstr "Cron-Zeitplan für Neustarts"
+
+msgid "Scroll To Bottom"
+msgstr "Zum Ende scrollen"
+
+msgid "Skip System IPv6 Check"
+msgstr "IPv6-Systemprüfung überspringen"
+
+msgid "Sniff By Protocol"
+msgstr "Erkennung nach Protokoll"
+
+msgid "Sniff Pure IP"
+msgstr "Reine IP-Verbindungen untersuchen"
+
+msgid "Sniff Redir-Host"
+msgstr "Redir-Host untersuchen"
+
+msgid "Sniffer Config"
+msgstr "Sniffer-Einstellungen"
+
+msgid "Stack"
+msgstr "Netzwerkstack"
+
+msgid "Stack Size Hard Limit"
+msgstr "Stack-Größe (hartes Limit)"
+
+msgid "Stack Size Soft Limit"
+msgstr "Stack-Größe (weiches Limit)"
+
+msgid "Standard Loader"
+msgstr "Standardladeverfahren"
+
+msgid "Start Delay"
+msgstr "Startverzögerung"
+
+msgid "Start Immidiately"
+msgstr "Sofort starten"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "Subscription"
+msgstr "Abonnement"
+
+msgid "Subscription Info Url"
+msgstr "URL für Abo-Informationen"
+
+msgid "Subscription Name"
+msgstr "Abonnementname"
+
+msgid "Subscription Url"
+msgstr "Abonnement-URL"
+
+msgid "Subscription:"
+msgstr "Abonnement:"
+
+msgid "TCP Concurrent"
+msgstr "Parallele TCP-Verbindungen"
+
+msgid "TCP Keep Alive Idle"
+msgstr "TCP-Keepalive-Leerlaufzeit"
+
+msgid "TCP Keep Alive Interval"
+msgstr "TCP-Keepalive-Intervall"
+
+msgid "TCP Mode"
+msgstr "TCP-Modus"
+
+msgid "TPROXY Mode"
+msgstr "TPROXY-Modus"
+
+msgid "TPROXY Port"
+msgstr "TPROXY-Port"
+
+msgid "TUN Config"
+msgstr "TUN-Einstellungen"
+
+msgid "TUN Interval"
+msgstr "TUN-Intervall"
+
+msgid "TUN Mode"
+msgstr "TUN-Modus"
+
+msgid "TUN Timeout"
+msgstr "TUN-Zeitlimit"
+
+msgid "Test Profile"
+msgstr "Profil testen"
+
+msgid "Total"
+msgstr "Gesamt"
+
+msgid "Transparent Proxy with Mihomo on OpenWrt."
+msgstr "Transparenter Proxy mit Mihomo auf OpenWrt."
+
+msgid "Type"
+msgstr "Typ"
+
+msgid "UDP Mode"
+msgstr "UDP-Modus"
+
+msgid "UI Name"
+msgstr "Name der Oberfläche"
+
+msgid "UI Path"
+msgstr "Pfad zur Oberfläche"
+
+msgid "UI Url"
+msgstr "URL der Oberfläche"
+
+msgid "Unify Delay"
+msgstr "Latenzmessung vereinheitlichen"
+
+msgid "Unlimited"
+msgstr "Unbegrenzt"
+
+msgid "Unmodified"
+msgstr "Unverändert"
+
+msgid "Update"
+msgstr "Aktualisieren"
+
+msgid "Update At"
+msgstr "Aktualisiert am"
+
+msgid "Update Dashboard"
+msgstr "Dashboard aktualisieren"
+
+msgid "Update Interval"
+msgstr "Aktualisierungsintervall"
+
+msgid "Upload Profile"
+msgstr "Profil hochladen"
+
+msgid "Url"
+msgstr "URL"
+
+msgid "Use Hosts"
+msgstr "Hosts verwenden"
+
+msgid "Use System Hosts"
+msgstr "System-Hosts verwenden"
+
+msgid "Used"
+msgstr "Verbraucht"
+
+msgid "User"
+msgstr "Benutzer"
+
+msgid "User Agent"
+msgstr "User-Agent"
+
+msgid "Username"
+msgstr "Benutzername"
+
+msgid "procd Config"
+msgstr "procd-Einstellungen"
+
+msgid "Always Full Restart"
+msgstr "Immer vollständig neu starten"
+
+msgid "Default reloads automatically choose hot reload, atomic nftables update, or full restart. Enable this to always perform a full restart on every reload."
+msgstr "Standardmäßig wählt der Dienst zwischen Neuladen im Betrieb, atomarer Aktualisierung von nftables und vollständigem Neustart. Aktivieren Sie diese Option, um den Dienst immer vollständig neu zu starten."
+
+msgid "After changing the controller address, API secret, TLS settings, or dashboard download URL, restart the service to apply the changes."
+msgstr "Starten Sie den Dienst nach Änderungen an Controller-Adresse, API-Schlüssel, TLS-Einstellungen oder Dashboard-Download-URL neu."
+
+msgid "TUN TCP congestion control"
+msgstr "TCP-Überlaststeuerung für TUN"
+
+msgid "Applies to TCP in the Concord TUN stack."
+msgstr "Gilt für TCP im TUN-Stack von Concord."
+
+msgid "Prefer IPv6 for proxy server TCP connections"
+msgstr "IPv6 für TCP-Verbindungen zu Proxyservern bevorzugen"
+
+msgid "Prefer IPv6 with IPv4 fallback when opening TCP connections to dual-stack proxy servers. Explicit node IP preferences take precedence. Requires IPv6 and AAAA resolution."
+msgstr "Bei Dual-Stack-Proxys zuerst IPv6 versuchen und bei Bedarf auf IPv4 ausweichen. Explizite Knoteneinstellungen haben Vorrang. Erfordert IPv6 und die Auflösung von AAAA-Einträgen."
+
+msgid "Status unavailable"
+msgstr "Status nicht verfügbar"
+
+msgid "Checking service after update..."
+msgstr "Dienst wird nach dem Update geprüft…"
+
+msgid "Rule sets pending"
+msgstr "Regelsätze stehen noch aus"
+
+msgid "Check the core log if rule sets remain unavailable."
+msgstr "Prüfen Sie das Kernprotokoll, falls die Regelsätze weiterhin fehlen."
+
+msgid "Dashboard unavailable"
+msgstr "Dashboard nicht verfügbar"
+
+msgid "Core API unavailable"
+msgstr "Kern-API nicht verfügbar"
+
+msgid "Update installed. Restart the service to apply it."
+msgstr "Update installiert. Starten Sie den Dienst neu, um es anzuwenden."
+
+msgid "Service action failed"
+msgstr "Dienstaktion fehlgeschlagen"
+
+msgid "Dashboard update failed"
+msgstr "Dashboard-Update fehlgeschlagen"
+
+msgid "This setting is not applied by Concord."
+msgstr "Concord wendet diese Einstellung nicht an."
+
+msgid "Concord always validates the profile before applying it."
+msgstr "Concord prüft das Profil vor jeder Übernahme."
+
+msgid "Concord configuration warnings"
+msgstr "Warnungen zur Concord-Konfiguration"
+
+msgid "See the core log for the full warning report."
+msgstr "Alle Warnungen finden Sie im Kernprotokoll."
+
+msgid "Concord configuration was rejected"
+msgstr "Concord hat die Konfiguration abgelehnt"
+
+msgid "Concord uses MMDB for GeoIP. DAT selections are ignored."
+msgstr "Concord verwendet MMDB für GeoIP und ignoriert die Auswahl von DAT."
+
+msgid "Concord uses its own TUN stack for all of these legacy stack names."
+msgstr "Bei allen alten Stack-Bezeichnungen verwendet Concord den eigenen TUN-Stack."
+
+msgid "Concord enables Linux TUN GSO when the driver supports it."
+msgstr "Concord aktiviert TUN-GSO unter Linux, wenn der Treiber dies unterstützt."
+
+msgid "Check Update"
+msgstr "Nach Updates suchen"
+
+msgid "Checking for updates..."
+msgstr "Suche nach Updates…"
+
+msgid "Update check failed"
+msgstr "Update-Prüfung fehlgeschlagen"
+
+msgid "Already up to date"
+msgstr "Bereits aktuell"
+
+msgid "Update available"
+msgstr "Update verfügbar"
+
+msgid "Upgrade Now"
+msgstr "Jetzt aktualisieren"
+
+msgid "View Release"
+msgstr "Release anzeigen"
+
+msgid "Dismiss"
+msgstr "Ausblenden"
+
+msgid "Starting upgrade..."
+msgstr "Update wird gestartet…"
+
+msgid "Checking release metadata..."
+msgstr "Release-Daten werden geprüft…"
+
+msgid "Downloading package and checksums..."
+msgstr "Paket und Prüfsummen werden heruntergeladen…"
+
+msgid "Verifying SHA256 checksum..."
+msgstr "SHA256-Prüfsumme wird geprüft…"
+
+msgid "Installing package..."
+msgstr "Paket wird installiert…"
+
+msgid "Upgrade completed"
+msgstr "Update abgeschlossen"
+
+msgid "Upgrade failed"
+msgstr "Update fehlgeschlagen"
+
+msgid "Failed to start upgrade"
+msgstr "Update konnte nicht gestartet werden"
+
+msgid "Reload Page"
+msgstr "Seite neu laden"
+
+msgid "Transparent Proxy with Concord on OpenWrt."
+msgstr "Transparenter Proxy mit Concord auf OpenWrt."
+
+msgid "Switch to Classic UI"
+msgstr "Zur klassischen Ansicht"
+
+msgid "Switch to Modern UI"
+msgstr "Zur modernen Ansicht"
+
+msgid "Classic LuCI interface mode is active."
+msgstr "Die klassische LuCI-Ansicht ist aktiv."
+
+msgid "Basic Config"
+msgstr "Grundeinstellungen"
+
+msgid "Profile selection, startup & reload policy"
+msgstr "Profilwahl, Start und Neuladen"
+
+msgid "Process descriptors & memory limits (leave blank for unlimited)"
+msgstr "Dateideskriptoren und Speicherlimits (leer für unbegrenzt)"
+
+msgid "Click to expand basic service settings and profile switcher."
+msgstr "Klicken, um Diensteinstellungen und Profilwahl zu öffnen."
+
+msgid "Configure procd soft/hard limits for open files, processes, heap and stack."
+msgstr "Weiche und harte procd-Limits für offene Dateien, Prozesse, Heap und Stack festlegen."
+
+msgid "Running: Save triggers reload · Stopped: Save only"
+msgstr "Aktiv: speichern und neu laden · Inaktiv: nur speichern"
+
+msgid "unsaved changes"
+msgstr "ungespeicherte Änderungen"
+
+msgid "There are %d unsaved changes"
+msgstr "Ungespeicherte Änderungen: %d"
+
+msgid "Save & Start"
+msgstr "Speichern und starten"
+
+msgid "Starting..."
+msgstr "Startvorgang…"
+
+msgid "Stopping..."
+msgstr "Dienst wird gestoppt…"
+
+msgid "Reloading..."
+msgstr "Dienst wird neu geladen…"
+
+msgid "Restarting..."
+msgstr "Neustart…"
+
+msgid "Upgrading..."
+msgstr "Paket wird aktualisiert…"
+
+msgid "Enabled (click to disable)"
+msgstr "Aktiv (zum Deaktivieren klicken)"
+
+msgid "Disabled (click to enable)"
+msgstr "Inaktiv (zum Aktivieren klicken)"
+
+msgid "No profile added yet. Please add a profile first."
+msgstr "Noch kein Profil vorhanden. Fügen Sie zuerst ein Profil hinzu."
+
+msgid "Add Profile"
+msgstr "Profil hinzufügen"
+
+msgid "Edit Profile"
+msgstr "Profil bearbeiten"
+
+msgid "Profile Management"
+msgstr "Profilverwaltung"
+
+msgid "Profiles"
+msgstr "Profile"
+
+msgid "Profile Name"
+msgstr "Profilname"
+
+msgid "Local Profile"
+msgstr "Lokales Profil"
+
+msgid "Remaining"
+msgstr "Verbleibend"
+
+msgid "Nodes"
+msgstr "Knoten"
+
+msgid "Rule Sets"
+msgstr "Regelsätze"
+
+msgid "Expire"
+msgstr "Läuft ab"
+
+msgid "Never"
+msgstr "Nie"
+
+msgid "Updated"
+msgstr "Aktualisiert"
+
+msgid "Uploaded"
+msgstr "Hochgeladen"
+
+msgid "Not updated yet"
+msgstr "Noch nicht aktualisiert"
+
+msgid "Updating..."
+msgstr "Aktualisierung…"
+
+msgid "Update failed"
+msgstr "Aktualisierung fehlgeschlagen"
+
+msgid "Update failed, check link"
+msgstr "Aktualisierung fehlgeschlagen, Link prüfen"
+
+msgid "Import URL"
+msgstr "URL importieren"
+
+msgid "Upload File"
+msgstr "Datei hochladen"
+
+msgid "Advanced Options"
+msgstr "Erweiterte Optionen"
+
+msgid "Select local .yaml or QR code image"
+msgstr "Lokale .yaml-Datei oder QR-Code-Bild auswählen"
+
+msgid "Supports .yaml files or QR screenshots (decoded offline in browser)"
+msgstr ".yaml-Dateien oder QR-Code-Screenshots werden unterstützt. Die Erkennung erfolgt offline im Browser."
+
+msgid "Scanning QR code..."
+msgstr "QR-Code wird gescannt…"
+
+msgid "Decoding locally in your browser..."
+msgstr "Lokale Erkennung im Browser…"
+
+msgid "No QR code detected in image"
+msgstr "Kein QR-Code im Bild erkannt"
+
+msgid "Try a clearer screenshot containing the full QR code"
+msgstr "Versuchen Sie einen schärferen Screenshot mit dem vollständigen QR-Code."
+
+msgid "QR code does not contain a valid subscription URL"
+msgstr "Der QR-Code enthält keine gültige Abonnement-URL."
+
+msgid "QR code decoded"
+msgstr "QR-Code erkannt"
+
+msgid "QR decode failed"
+msgstr "QR-Code konnte nicht gelesen werden"
+
+msgid "Please try another image or paste the URL directly"
+msgstr "Wählen Sie ein anderes Bild oder fügen Sie die URL direkt ein."
+
+msgid "Selected:"
+msgstr "Ausgewählt:"
+
+msgid "Click Save to upload this YAML profile"
+msgstr "Klicken Sie auf „Speichern“, um das YAML-Profil hochzuladen."
+
+msgid "Uploading YAML profile..."
+msgstr "YAML-Profil wird hochgeladen…"
+
+msgid "Upload succeeded"
+msgstr "Upload erfolgreich"
+
+msgid "Upload failed"
+msgstr "Upload fehlgeschlagen"
+
+msgid "Please enter a profile name"
+msgstr "Profilnamen eingeben"
+
+msgid "Please enter a subscription URL"
+msgstr "Abonnement-URL eingeben"
+
+msgid "Please enter a valid http:// or https:// URL"
+msgstr "Gültige URL mit http:// oder https:// eingeben"
+
+msgid "Saving profile..."
+msgstr "Profil wird gespeichert…"
+
+msgid "Fetching remote profile..."
+msgstr "Externes Profil wird abgerufen…"
+
+msgid "Saved, but initial fetch failed. Please check the URL."
+msgstr "Gespeichert, aber der erste Abruf ist fehlgeschlagen. Prüfen Sie die URL."
+
+msgid "Profile imported"
+msgstr "Profil importiert"
+
+msgid "Saved"
+msgstr "Gespeichert"
+
+msgid "Failed"
+msgstr "Fehlgeschlagen"
+
+msgid "e.g. Main Nodes"
+msgstr "z. B. Hauptknoten"
+
+msgid "This will remove the subscription from configuration."
+msgstr "Das Abonnement wird aus der Konfiguration entfernt."
+
+msgid "This will remove this local YAML profile file."
+msgstr "Die lokale YAML-Profildatei wird gelöscht."
+
+msgid "Copy"
+msgstr "Kopieren"
+
+msgid "Copied"
+msgstr "Kopiert"
+
+msgid "Download"
+msgstr "Herunterladen"
+
+msgid "Download Report"
+msgstr "Bericht herunterladen"
+
+msgid "Expand"
+msgstr "Ausklappen"
+
+msgid "Close"
+msgstr "Schließen"
+
+msgid "Mute Alert"
+msgstr "Hinweis ausblenden"
+
+msgid "Mute this alert:"
+msgstr "Diesen Hinweis ausblenden:"
+
+msgid "Mute 1 Day"
+msgstr "Für einen Tag"
+
+msgid "Mute Permanently"
+msgstr "Dauerhaft"
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Choose preset"
+msgstr "Vorlage auswählen"
+
+msgid "Press Enter to add"
+msgstr "Mit Enter hinzufügen"
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Auto"
+msgstr "Automatisch"
+
+msgid "Optional"
+msgstr "Optional"
+
+msgid "Concord Native TUN Stack"
+msgstr "Eigener TUN-Stack von Concord"
+
+msgid "Start Immediately (sec)"
+msgstr "Sofort starten (Sek.)"
+
+msgid "Wait after boot until network is ready"
+msgstr "Nach dem Systemstart auf das Netzwerk warten"
+
+msgid "Restart the core service periodically on the configured Cron schedule"
+msgstr "Kerndienst nach Cron-Zeitplan neu starten"
+
+msgid "Run Concord core only without writing transparent proxy firewall rules"
+msgstr "Nur den Concord-Kern starten, ohne Firewall-Regeln für den transparenten Proxy anzulegen"
+
+msgid "Add Rule"
+msgstr "Regel hinzufügen"
+
+msgid "Add Rule Provider"
+msgstr "Regelquelle hinzufügen"
+
+msgid "Edit Rule Provider"
+msgstr "Regelquelle bearbeiten"
+
+msgid "No rule providers configured"
+msgstr "Keine Regelquellen eingerichtet"
+
+msgid "Open Editor"
+msgstr "Editor öffnen"
+
+msgid "Move Up"
+msgstr "Nach oben"
+
+msgid "Move Down"
+msgstr "Nach unten"
+
+msgid "Access control rules for local router processes (matched top-to-bottom)"
+msgstr "Zugriffsregeln für lokale Routerprozesse (von oben nach unten)"
+
+msgid "Inbound interfaces and per-device access control (matched top-to-bottom)"
+msgstr "Eingangsschnittstellen und Gerätezugriff (von oben nach unten)"
+
+msgid "User..."
+msgstr "Benutzer…"
+
+msgid "Group..."
+msgstr "Gruppe…"
+
+msgid "CGroup..."
+msgstr "CGroup…"
+
+msgid "lines"
+msgstr "Zeilen"
+
+msgid "Loading..."
+msgstr "Wird geladen…"
+
+msgid "Filter log lines..."
+msgstr "Protokollzeilen filtern…"
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "Resume"
+msgstr "Fortsetzen"
+
+msgid "Paused"
+msgstr "Pausiert"
+
+msgid "No matching logs"
+msgstr "Keine passenden Einträge"
+
+msgid "Diagnostic Bundle"
+msgstr "Diagnosepaket"
+
+msgid "Generating diagnostic bundle..."
+msgstr "Diagnosepaket wird erstellt…"
+
+msgid "Diagnostic log downloaded"
+msgstr "Diagnoseprotokoll heruntergeladen"
+
+msgid "Collect system info, UCI config summary, nftables rules and recent logs into debug.log for troubleshooting."
+msgstr "Systeminformationen, UCI-Übersicht, nftables-Regeln und aktuelle Protokolle zur Fehlersuche in debug.log sammeln."
+
+msgid "Clear log files periodically when size exceeds limit"
+msgstr "Protokolle regelmäßig leeren, wenn das Größenlimit überschritten ist"
+
+msgid "Reset"
+msgstr "Zurücksetzen"
+
+msgid "Save"
+msgstr "Speichern"
+
+msgid "Service Running"
+msgstr "Dienst aktiv"
+
+msgid "Service Not Running"
+msgstr "Dienst inaktiv"
+
+msgid "Resource Limits"
+msgstr "Ressourcenlimits"
+
+msgid "RLIMIT · 10 items"
+msgstr "RLIMIT · 10 Einträge"
+
+msgid "Unlimited Traffic"
+msgstr "Unbegrenztes Datenvolumen"
+
+msgid "Click to expand"
+msgstr "Zum Ausklappen klicken"
+
+msgid "Add filter item..."
+msgstr "Filter hinzufügen…"
+
+msgid "Add hijack rule..."
+msgstr "Umleitungsregel hinzufügen…"
+
+msgid "Add domain..."
+msgstr "Domain hinzufügen…"
+
+msgid "Update succeeded"
+msgstr "Erfolgreich aktualisiert"
+
+msgid "Modern UI"
+msgstr "Moderne Ansicht"
+
+msgid "Default"
+msgstr "Standard"
+
+msgid "Configured"
+msgstr "Eingerichtet"
+
+msgid "Show Password"
+msgstr "Passwort anzeigen"
+
+msgid "Hide Password"
+msgstr "Passwort ausblenden"
+
+msgid "Read only"
+msgstr "Schreibgeschützt"
+
+msgid "Wait for the selected file to load."
+msgstr "Warten Sie, bis die ausgewählte Datei geladen ist."
+
+msgid "A core listener failed to start. Check the core log."
+msgstr "Ein Listener des Kerns konnte nicht gestartet werden. Prüfen Sie das Kernprotokoll."
+
+msgid "Could not read the selected file. Reload the page to retry."
+msgstr "Die ausgewählte Datei konnte nicht gelesen werden. Laden Sie die Seite neu und versuchen Sie es erneut."
+
+msgid "Could not download the selected file."
+msgstr "Die ausgewählte Datei konnte nicht heruntergeladen werden."
+
+msgid "Could not delete the selected file."
+msgstr "Die ausgewählte Datei konnte nicht gelöscht werden."
+
+msgid "A profile with this filename already exists."
+msgstr "Ein Profil mit diesem Dateinamen ist bereits vorhanden."
+
+msgid "Core storage"
+msgstr "Speicherort des Kerns"
+
+msgid "Core: Flash"
+msgstr "Kern: Flash"
+
+msgid "Core: RAM"
+msgstr "Kern: RAM"
+
+msgid "Flash runs the core directly. RAM keeps a compressed copy on flash and extracts it at startup."
+msgstr "Im Flash-Modus läuft der Kern direkt vom Flash-Speicher. Im RAM-Modus liegt er komprimiert im Flash und wird beim Start in den Arbeitsspeicher entpackt."
+
+msgid "Saving restarts the service"
+msgstr "Speichern startet den Dienst neu"
+
+msgid "Applies on next start"
+msgstr "Ab dem nächsten Start"
+
+msgid "Pending restart"
+msgstr "Neustart ausstehend"
+
+msgid "Add"
+msgstr "Hinzufügen"
+
+msgid "Edit"
+msgstr "Bearbeiten"
+
+msgid "Delete"
+msgstr "Löschen"
+
+msgid "Could not start saving the file"
+msgstr "Speichervorgang konnte nicht gestartet werden"
+
+msgid "Could not save the file"
+msgstr "Datei konnte nicht gespeichert werden"
+
+msgid "Could not publish the saved file"
+msgstr "Gespeicherte Datei konnte nicht veröffentlicht werden"
