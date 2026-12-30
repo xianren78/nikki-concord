@@ -1188,17 +1188,12 @@ prepare_service_profile() (
     trap publish_config_check EXIT
     [ -n "$validation_input" ] || "$SH_DIR/first-boot.sh" || return 1
     config_load nikkic
-    local profile core_only proxy_ipv6_prefer force_restart bypass_cn4 bypass_cn6 bypass_cn_domain=0
+    local profile core_only proxy_ipv6_prefer force_restart
     config_get profile "config" "profile"
     config_get_bool core_only "config" "core_only" 0
     config_get_bool proxy_ipv6_prefer "mixin" "proxy_ipv6_prefer" 0
     config_get_bool force_restart "procd" "force_restart" 0
-    config_get_bool bypass_cn4 "proxy" "bypass_china_mainland_ip" 0
-    config_get_bool bypass_cn6 "proxy" "bypass_china_mainland_ip6" 0
 """ + settings + """
-    if [ "$proxy_enabled" = 1 ] && [ "$core_only" = 0 ] && { [ "$bypass_cn4" = 1 ] || [ "$bypass_cn6" = 1 ]; }; then
-        bypass_cn_domain=1
-    fi
     if [ -z "$validation_input" ] && [ "$proxy_enabled" = 1 ] && [ "$core_only" = 0 ] && host_has_nikki; then
         reject_profile "Disable the existing Nikki before enabling transparent proxying."
         return 1
@@ -1209,7 +1204,6 @@ prepare_service_profile() (
     host_has_nikki && parallel=1
     local check_status=0
     NIKKIC_PROXY_TCP_IPV6_PREFER="$proxy_ipv6_prefer" \\
-        NIKKIC_BYPASS_CN_DOMAIN="$bypass_cn_domain" \\
         NIKKIC_PARALLEL="$parallel" NIKKIC_PUBLISHED_RUN="$RUN_DIR" "$PROG" -d "$candidate" --prepare 2>&1 |
         "$LOG_WRITER" "$CORE_LOG_PATH" || check_status=$?
     if [ "$check_status" != 0 ]; then
@@ -1902,7 +1896,7 @@ init = init[:start] + """\t. "$SH_DIR/cron.sh" || return 1
 put("etc/init.d/nikkic", init, 0o755)
 put("etc/nikkic/scripts/cron.sh", project / "files/cron.sh")
 
-for name in ("geoip_cn.nft", "geoip6_cn.nft", "geosite_cn.mrs"):
+for name in ("geoip_cn.nft", "geoip6_cn.nft"):
     put(f"usr/share/nikkic/cn-bypass/{name}", project / "files/cn-bypass" / name)
 
 for directory in ("scripts", "ucode"):
