@@ -1,8 +1,8 @@
 diff --git a/.agents/architecture.md b/.agents/architecture.md
-index a41972f2f29ca475ac423f6e6fe0fc7383e8453f..9532c55e23df6279bc7c7b3251115998977dd095 100644
+index 00b8119393011710d3419107f5f413b113bc05cf..bb3838ee8de4cc8cf08067a8184367336409fd22 100644
 --- a/.agents/architecture.md
 +++ b/.agents/architecture.md
-@@ -201,8 +201,10 @@ trade-offs against sing-tun's engine goroutine are under "TUN driver scheduling"
+@@ -206,8 +206,10 @@ trade-offs against sing-tun's engine goroutine are under "TUN driver scheduling"
  ## Engine And Control Plane
  
  `concord-engine` owns home, platform, the event hub, `ConnTable`, selections, route counters, options, listeners and
@@ -12,11 +12,11 @@ index a41972f2f29ca475ac423f6e6fe0fc7383e8453f..9532c55e23df6279bc7c7b3251115998
 +A live profile reload reserves changed listeners and starts a required replacement TUN before publication.
 +Session resets for TUN interface detection run after the new runtime is installed. Providers load afterwards
 +and report `loaded`. A rejected initial profile falls back to
- the built-in empty config and says so. Background tasks belong to the engine's `TaskTracker` and are awaited on
- shutdown, up to a bound. Every other crate registers its tasks there through `concord_common::Tasks`. A config's
- nodes, resolver and groups get one whose tasks end when that part is dropped or the engine stops; the tunnel and the
+ the built-in empty config and says so, except that a core running its own profile keeps the config it runs.
+ Background tasks belong to the engine's `TaskTracker` and are awaited on shutdown, up to a bound. Every other crate
+ registers its tasks there through `concord_common::Tasks`. A config's
 diff --git a/Cargo.lock b/Cargo.lock
-index 7e0e5b8fb28231a79e7c61a24babef2ccaaa1952..806cae952dcaa946bcc7b6659d05a9760f2d10a2 100644
+index 52cd48f7f170e57cf17062bc2b63fc9a8243727d..32798e4908811221b7f2c8c3de6a8672d86b90b3 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -596,7 +596,7 @@ dependencies = [
@@ -28,7 +28,7 @@ index 7e0e5b8fb28231a79e7c61a24babef2ccaaa1952..806cae952dcaa946bcc7b6659d05a976
   "cpufeatures 0.3.1",
  ]
  
-@@ -1105,20 +1105,28 @@ dependencies = [
+@@ -1106,20 +1106,28 @@ dependencies = [
   "concord-proto",
   "concord-test-support",
   "futures-util",
@@ -57,7 +57,7 @@ index 7e0e5b8fb28231a79e7c61a24babef2ccaaa1952..806cae952dcaa946bcc7b6659d05a976
  ]
  
  [[package]]
-@@ -1891,6 +1899,15 @@ version = "0.4.2"
+@@ -1892,6 +1900,15 @@ version = "0.4.2"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
  
@@ -73,7 +73,7 @@ index 7e0e5b8fb28231a79e7c61a24babef2ccaaa1952..806cae952dcaa946bcc7b6659d05a976
  [[package]]
  name = "convert_case"
  version = "0.10.0"
-@@ -2733,6 +2750,7 @@ checksum = "6e634e2e0ebac1ee034020da1ca582e17ffe4e0f5e985823721e168928136dcb"
+@@ -2734,6 +2751,7 @@ checksum = "6e634e2e0ebac1ee034020da1ca582e17ffe4e0f5e985823721e168928136dcb"
  dependencies = [
   "crc32fast",
   "miniz_oxide",
@@ -81,7 +81,7 @@ index 7e0e5b8fb28231a79e7c61a24babef2ccaaa1952..806cae952dcaa946bcc7b6659d05a976
  ]
  
  [[package]]
-@@ -3060,7 +3078,7 @@ dependencies = [
+@@ -3061,7 +3079,7 @@ dependencies = [
   "blake2",
   "bytes",
   "chacha20poly1305",
@@ -90,7 +90,7 @@ index 7e0e5b8fb28231a79e7c61a24babef2ccaaa1952..806cae952dcaa946bcc7b6659d05a976
   "duplicate",
   "either",
   "eyre",
-@@ -6954,6 +6972,12 @@ dependencies = [
+@@ -6955,6 +6973,12 @@ dependencies = [
   "syn 2.0.119",
  ]
  
@@ -103,7 +103,7 @@ index 7e0e5b8fb28231a79e7c61a24babef2ccaaa1952..806cae952dcaa946bcc7b6659d05a976
  [[package]]
  name = "typenum"
  version = "1.20.1"
-@@ -7776,6 +7800,31 @@ dependencies = [
+@@ -7778,6 +7802,31 @@ dependencies = [
   "syn 3.0.9",
  ]
  
@@ -149,10 +149,10 @@ index 7213bbce8c2807481eb83fcbe6201e1810bf98f8..487523002721712041ccd4427978f4e9
  [lints]
  workspace = true
 diff --git a/bins/desktop/src/main.rs b/bins/desktop/src/main.rs
-index f4b7f84b48d1c2d385a9a604b7b24c7126665204..73438b23e60b265e50aa38ae36da93df623b7112 100644
+index 0be4939839b87ec822b0ad71599c724b7ba0fe1a..01731c81095f973cefd5a0fe0367bb6746b95c77 100644
 --- a/bins/desktop/src/main.rs
 +++ b/bins/desktop/src/main.rs
-@@ -49,7 +49,9 @@ fn main() -> ExitCode {
+@@ -50,7 +50,9 @@ fn main() -> ExitCode {
          eprintln!("Arguments error");
          return ExitCode::FAILURE;
      };
@@ -163,7 +163,7 @@ index f4b7f84b48d1c2d385a9a604b7b24c7126665204..73438b23e60b265e50aa38ae36da93df
          eprintln!("[ERROR] standalone modes are disabled when running setuid");
          return ExitCode::FAILURE;
      }
-@@ -57,6 +59,20 @@ fn main() -> ExitCode {
+@@ -58,6 +60,20 @@ fn main() -> ExitCode {
          println!("{}", concord_engine::VERSION);
          return ExitCode::SUCCESS;
      }
@@ -185,7 +185,7 @@ index f4b7f84b48d1c2d385a9a604b7b24c7126665204..73438b23e60b265e50aa38ae36da93df
          return match check::parse(args) {
              Ok(options) => block_on(|| check::run(options)),
 diff --git a/bins/desktop/src/standalone.rs b/bins/desktop/src/standalone.rs
-index 8acbd4c50d326e638089efac4a0c8eeeec1af23b..e48d11589cc5ccea2dc2d1cdadef80024f4d4ee4 100644
+index 426f0babfa3d607afcb276e496d0fab60d7a380b..09bd154f9b0fa94e608511864e189051abdfed45 100644
 --- a/bins/desktop/src/standalone.rs
 +++ b/bins/desktop/src/standalone.rs
 @@ -6,7 +6,7 @@ use std::pin::Pin;
@@ -194,10 +194,10 @@ index 8acbd4c50d326e638089efac4a0c8eeeec1af23b..e48d11589cc5ccea2dc2d1cdadef8002
  
 -use concord_api::{Control, ControlService, Delivery, EventStream};
 +use concord_api::{Control, ControlService, Delivery, EventStream, Origin, Reload};
+ use concord_engine::ops::PROFILE_FILE;
  use concord_proto::types::{CoreInitParams, LogEntry, LogLevel, LogWatchParams};
  use concord_proto::{ApiError, ErrorData};
- use futures_util::StreamExt;
-@@ -113,11 +113,6 @@ fn default_home() -> Option<PathBuf> {
+@@ -103,11 +103,6 @@ fn default_home() -> Option<PathBuf> {
  }
  
  pub async fn run(control: Arc<Control>, options: Options) -> ExitCode {
@@ -209,7 +209,7 @@ index 8acbd4c50d326e638089efac4a0c8eeeec1af23b..e48d11589cc5ccea2dc2d1cdadef8002
      let terminated = super::termination();
      tokio::pin!(terminated);
      let mut hangup = Hangup::new();
-@@ -133,21 +128,58 @@ pub async fn run(control: Arc<Control>, options: Options) -> ExitCode {
+@@ -123,21 +118,58 @@ pub async fn run(control: Arc<Control>, options: Options) -> ExitCode {
      let code = match started {
          None => ExitCode::SUCCESS,
          Some(Ok(home)) => {
@@ -273,7 +273,7 @@ index 8acbd4c50d326e638089efac4a0c8eeeec1af23b..e48d11589cc5ccea2dc2d1cdadef8002
  async fn start(control: &Arc<Control>, options: &Options) -> Result<PathBuf, String> {
      let home = std::path::absolute(&options.home)
          .map_err(|err| format!("{}: {err}", options.home.display()))?;
-@@ -183,7 +215,7 @@ async fn start(control: &Arc<Control>, options: &Options) -> Result<PathBuf, Str
+@@ -167,7 +199,7 @@ async fn start(control: &Arc<Control>, options: &Options) -> Result<PathBuf, Str
              Err(err) => eprintln!("[WARNING] could not read saved policy selections: {err}"),
          }
      }
@@ -282,7 +282,7 @@ index 8acbd4c50d326e638089efac4a0c8eeeec1af23b..e48d11589cc5ccea2dc2d1cdadef8002
      control
          .engine_start(Default::default())
          .await
-@@ -208,22 +240,28 @@ fn absolute(path: &Path) -> std::io::Result<PathBuf> {
+@@ -192,22 +224,26 @@ fn absolute(path: &Path) -> std::io::Result<PathBuf> {
  /// leaves the running config and the working copy alone.
  async fn load(
      control: &Control,
@@ -293,12 +293,9 @@ index 8acbd4c50d326e638089efac4a0c8eeeec1af23b..e48d11589cc5ccea2dc2d1cdadef8002
 +    selection: Option<std::collections::BTreeMap<String, String>>,
  ) -> Result<(), String> {
 -    let source = match options.config.as_deref() {
--        Some(config) => absolute(config).map_err(|err| err.to_string())?,
 +    let source = match config {
-+        Some(config) => {
-+            std::path::absolute(config).map_err(|err| format!("{}: {err}", config.display()))?
-+        }
-         None => home.join(CONFIG_FILE),
+         Some(config) => absolute(config).map_err(|err| err.to_string())?,
+         None => home.join(PROFILE_FILE),
      };
 -    let applied = match control
 -        .reload_profile_with_selection(
@@ -323,7 +320,7 @@ index 8acbd4c50d326e638089efac4a0c8eeeec1af23b..e48d11589cc5ccea2dc2d1cdadef8002
          Ok(applied) => applied,
          // A profile that loads but cannot be built falls back while no config is in force: the
          // core runs the built-in default, which a controller can replace.
-@@ -252,7 +290,7 @@ async fn load(
+@@ -236,7 +272,7 @@ async fn load(
  
  async fn serve(
      control: &Control,
@@ -332,7 +329,7 @@ index 8acbd4c50d326e638089efac4a0c8eeeec1af23b..e48d11589cc5ccea2dc2d1cdadef8002
      home: &Path,
      mut terminated: Pin<&mut impl Future<Output = ()>>,
      mut hangup: Hangup,
-@@ -264,7 +302,7 @@ async fn serve(
+@@ -248,7 +284,7 @@ async fn serve(
          }
          let reloaded = tokio::select! {
              () = &mut terminated => return,
@@ -341,7 +338,7 @@ index 8acbd4c50d326e638089efac4a0c8eeeec1af23b..e48d11589cc5ccea2dc2d1cdadef8002
          };
          match reloaded {
              Ok(()) => eprintln!("[INFO] reloaded the config"),
-@@ -480,7 +518,7 @@ mod tests {
+@@ -461,7 +497,7 @@ mod tests {
  
      async fn load(control: &Control, options: &Options, home: &Path) -> Result<(), String> {
          point(control, options).map_err(|err| err.to_string())?;
@@ -350,21 +347,22 @@ index 8acbd4c50d326e638089efac4a0c8eeeec1af23b..e48d11589cc5ccea2dc2d1cdadef8002
      }
  
      #[cfg(unix)]
-@@ -531,13 +569,13 @@ mod tests {
+@@ -509,6 +545,7 @@ mod tests {
          std::fs::write(&config, "mixed-port: 0\n").unwrap();
          let control = standalone_control(dir.path()).await;
          let options = Options {
 +            selections_file: None,
              config: Some(config.clone()),
              home: dir.path().to_path_buf(),
-             memory_watchdog: Some(true),
-             memory_limit: Some(256 << 20),
-             memory_safety_margin: Some(16 << 20),
-             memory_report_only: Some(true),
+             watchdog: concord_proto::types::Options {
+@@ -518,7 +555,6 @@ mod tests {
+                 memory_report_only: Some(true),
+                 ..Default::default()
+             },
 -            selections_file: None,
          };
-         control.set_cli_watchdog_options(concord_proto::types::Options {
-             memory_watchdog: options.memory_watchdog,
+         control.set_cli_watchdog_options(options.watchdog.clone());
+         load(&control, &options, dir.path()).await.unwrap();
 diff --git a/crates/api/src/control/config.rs b/crates/api/src/control/config.rs
 index 8f3e83eaa32fa09cce9f14a94b80c2340d52669b..4a6a8484f8639f8c2a327e600a41bd1c88532b7e 100644
 --- a/crates/api/src/control/config.rs
@@ -513,10 +511,10 @@ index 8f3e83eaa32fa09cce9f14a94b80c2340d52669b..4a6a8484f8639f8c2a327e600a41bd1c
                      auto_route: tun.auto_route,
                  }),
 diff --git a/crates/api/src/control/proxy.rs b/crates/api/src/control/proxy.rs
-index d3c1f6cec7e9ca0afe7ca9fe9aed81fdf6e5b2ad..58e5ef77190a7ead22e6234c7af194a7d867dff5 100644
+index edb8d31f1e83523e17680b1f0341bd0c1a399641..22df4fc7485fe4316b4387835dcc11f8fe824a21 100644
 --- a/crates/api/src/control/proxy.rs
 +++ b/crates/api/src/control/proxy.rs
-@@ -26,10 +26,19 @@ impl Control {
+@@ -27,10 +27,19 @@ impl Control {
          &self,
          origin: Origin,
          params: ProxySelectParams,
@@ -537,7 +535,7 @@ index d3c1f6cec7e9ca0afe7ca9fe9aed81fdf6e5b2ad..58e5ef77190a7ead22e6234c7af194a7
              .await
          {
              Ok(Selected { changed, seq }) => Ok(ProxySelectResult { changed, seq }),
-@@ -39,6 +48,9 @@ impl Control {
+@@ -40,6 +49,9 @@ impl Control {
              Err(SelectFailure::Refused(SelectError::NoProxy)) => {
                  Err(ApiError::not_found("proxy", params.proxy))
              }
@@ -604,10 +602,10 @@ index e835f60a599d605ced5053aedb23334c93b9383f..694051f5b243b37a3671b9a5d46c8d31
  
      #[test]
 diff --git a/crates/config/tests/report_levels.rs b/crates/config/tests/report_levels.rs
-index 0e519accc49a2e06be9e0f79322f9eb9da59b54a..062cf86010362c08ba90d0f6967b13ac528794ec 100644
+index f728519b7d1292a5a19da39432c058291e5cfc73..3fccafc756f0e295923ae09be07e41062b83feee 100644
 --- a/crates/config/tests/report_levels.rs
 +++ b/crates/config/tests/report_levels.rs
-@@ -149,8 +149,7 @@ fn a_mitm_rule_that_does_not_apply_is_a_warning() {
+@@ -148,8 +148,7 @@ fn a_mitm_rule_that_does_not_apply_is_a_warning() {
  
  #[test]
  fn what_changes_no_behaviour_is_info() {
@@ -618,10 +616,10 @@ index 0e519accc49a2e06be9e0f79322f9eb9da59b54a..062cf86010362c08ba90d0f6967b13ac
          ("iptables: {enable: true}\n", "unsupported_key", "iptables"),
          ("tls: {certificate: x}\n", "not_applied", "tls.certificate"),
 diff --git a/crates/config/tests/tiers.rs b/crates/config/tests/tiers.rs
-index 213330c1adf1191a9c50293e70e52782f53e1e2e..52a16679d0e05998567033ceb46f1c8874c70cd0 100644
+index b6157e62453f4607177a8ccb80e8e8ae89c856ad..920a64ac23987ca5f6e83e0980c96af760e91bb3 100644
 --- a/crates/config/tests/tiers.rs
 +++ b/crates/config/tests/tiers.rs
-@@ -479,9 +479,16 @@ fn every_unsupported_key_is_warned() {
+@@ -502,9 +502,16 @@ fn every_unsupported_key_is_warned() {
              }
          }
          let path = path(section, "no-such-key");
@@ -641,7 +639,7 @@ index 213330c1adf1191a9c50293e70e52782f53e1e2e..52a16679d0e05998567033ceb46f1c88
      }
      assert!(failures.is_empty(), "{failures:#?}");
 diff --git a/crates/controller/Cargo.toml b/crates/controller/Cargo.toml
-index 1468cb1002a932e26ae4df57bff546a6feb4af8b..87f43c56d62a26132efe62729fe6dc7645697942 100644
+index 1426d0f39cffe8ac4602dfccabddf198da54d388..6c9d6f9160ed58a294f9f9d1ac466d5a311fa50c 100644
 --- a/crates/controller/Cargo.toml
 +++ b/crates/controller/Cargo.toml
 @@ -13,7 +13,7 @@ doctest = false
@@ -653,7 +651,7 @@ index 1468cb1002a932e26ae4df57bff546a6feb4af8b..87f43c56d62a26132efe62729fe6dc76
  concord-net = { workspace = true }
  concord-platform = { workspace = true }
  concord-proto = { workspace = true }
-@@ -22,20 +22,28 @@ futures-util = { workspace = true }
+@@ -23,20 +23,28 @@ futures-util = { workspace = true }
  http = { workspace = true }
  http-body-util = { workspace = true }
  hyper = { workspace = true }
@@ -1875,13 +1873,13 @@ index 2a87591fbb0f4ae5b290a6daf9c7d07d0a920f33..a7501191ec8b2c3914bb56f2667d90cd
              assert!(matches!(patch_params(body, false), Err(Refusal::Invalid)));
          }
 diff --git a/crates/controller/src/routes.rs b/crates/controller/src/routes.rs
-index ca45ad34e66e3f8d8d2b947bd42d24ec712fe6e3..9fe1fce1e59d74556d14c287a1c9540a8f435fc7 100644
+index 9a9bc275e8ee861090d3836f2aa053c606ae7b8b..6b9e465d2c53f234001ae19df853570336a715f4 100644
 --- a/crates/controller/src/routes.rs
 +++ b/crates/controller/src/routes.rs
-@@ -6,9 +6,9 @@ use concord_api::{Control, ControlService, DelayTarget, Delivery, Origin, Reload
+@@ -6,9 +6,9 @@ use concord_api::{Control, ControlService, DelayTarget, Origin, Reload};
  use concord_common::Tasks;
  use concord_proto::types::{
-     ConnectionCloseParams, DelayRunEvent, DnsQueryParams, Empty, ProviderKind, ProxyGroupsParams,
+     ConnectionCloseParams, DnsQueryParams, Empty, ProviderKind, ProxyGroupsParams,
 -    ProxySelectParams, ProxyStatesParams,
 +    ProxyStatesParams,
  };
@@ -2021,7 +2019,7 @@ index ca45ad34e66e3f8d8d2b947bd42d24ec712fe6e3..9fe1fce1e59d74556d14c287a1c9540a
                  }
                  let targets = self.control.group_targets(name);
                  self.group_delay(&request, targets).await
-@@ -509,7 +453,7 @@ impl Routes {
+@@ -501,7 +445,7 @@ impl Routes {
                  Err(err) => error(StatusCode::SERVICE_UNAVAILABLE, &err.message),
              },
              (&Method::PATCH, []) => self.patch(request).await,
@@ -2030,7 +2028,7 @@ index ca45ad34e66e3f8d8d2b947bd42d24ec712fe6e3..9fe1fce1e59d74556d14c287a1c9540a
              (&Method::POST, ["geo"]) => self.update_geo().await,
              _ => method_not_allowed(),
          }
-@@ -540,7 +484,11 @@ impl Routes {
+@@ -532,7 +476,11 @@ impl Routes {
  
      /// `configs.go:405-454`. A host owns the profile, so only a core running on
      /// its own reloads one; mihomo's embedded builds refuse this the same way.
@@ -2043,7 +2041,7 @@ index ca45ad34e66e3f8d8d2b947bd42d24ec712fe6e3..9fe1fce1e59d74556d14c287a1c9540a
          if self.control.host_owned() {
              return error(
                  StatusCode::METHOD_NOT_ALLOWED,
-@@ -559,11 +507,16 @@ impl Routes {
+@@ -551,11 +499,16 @@ impl Routes {
              (None, Some(path)) => Reload::Path(path),
              (None, None) => Reload::Started,
          };
@@ -2172,7 +2170,7 @@ index 0000000000000000000000000000000000000000..1db25e29d5ef08ca94227c3a6552bbad
 +    }
 +}
 diff --git a/crates/controller/tests/routes.rs b/crates/controller/tests/routes.rs
-index 92f5a76f426716511c719990a898c1f0aeab21c3..80ef7cbc4e24b0a797c5fbd3edac262715484033 100644
+index 479b981d64537054b3cd643f4ff58c6e37e5d2e8..f9eb5479ab636bdac013718ce82b7953dd4ebb46 100644
 --- a/crates/controller/tests/routes.rs
 +++ b/crates/controller/tests/routes.rs
 @@ -678,33 +678,29 @@ async fn an_occupied_mixed_port_leaves_the_current_listener_and_config_in_servic
@@ -2336,7 +2334,7 @@ index 3c9a566ec392477d6756ac66d1f91251cc2290f3..e4adb3d22515a9b0f0974198ef716763
                      .clone()
                      .or_else(|| before.and_then(|tun| tun.device.clone())),
 diff --git a/crates/engine/src/dns_server.rs b/crates/engine/src/dns_server.rs
-index 2012c82fc57e771251111a7c79e6788792fffa41..586fa3f65b17484ce1d7aad4515f39b8ae1d5563 100644
+index 13c5804f3567445bfee51dd448fcf75021f5462c..5cd0e7fec18294154dd73b971d3775960e8648c1 100644
 --- a/crates/engine/src/dns_server.rs
 +++ b/crates/engine/src/dns_server.rs
 @@ -80,17 +80,27 @@ fn first_bound<T>(
@@ -2408,7 +2406,7 @@ index 2012c82fc57e771251111a7c79e6788792fffa41..586fa3f65b17484ce1d7aad4515f39b8
              &format!(":{port}"),
              0,
              config.load_full(),
-@@ -776,6 +801,7 @@ mod tests {
+@@ -784,6 +809,7 @@ mod tests {
          let port = concord_test_support::port_to_bind_later();
          let endpoint = Endpoint::default();
          let server = DnsServer::start(
@@ -2417,7 +2415,7 @@ index 2012c82fc57e771251111a7c79e6788792fffa41..586fa3f65b17484ce1d7aad4515f39b8
              0,
              config.load_full(),
 diff --git a/crates/engine/src/engine.rs b/crates/engine/src/engine.rs
-index 564d88d4edbc15aa1962ae718b45553a48bf9346..5d0d9792887225df03c73a766e7ffc1ebe42ed93 100644
+index 48063a4ed3323b1d113e4cc8068d692d7d641abb..a49ca8de071d89e8aded3ef8e1258ec0f920f890 100644
 --- a/crates/engine/src/engine.rs
 +++ b/crates/engine/src/engine.rs
 @@ -189,6 +189,13 @@ struct RuntimeSettings {
@@ -2435,7 +2433,7 @@ index 564d88d4edbc15aa1962ae718b45553a48bf9346..5d0d9792887225df03c73a766e7ffc1e
  
  /// What only the holder of the config guard reaches.
 diff --git a/crates/engine/src/engine/commit_tests.rs b/crates/engine/src/engine/commit_tests.rs
-index c9befa37e6ee779d17f73ecf6aefb0a1f4cb35f2..f79c994915616edae77c7e949c7aa0b6b45af099 100644
+index 347e2242771f647e7e966658059298bc6187ae6c..f094ef2f56c5762e595618e234c9c94964ced99e 100644
 --- a/crates/engine/src/engine/commit_tests.rs
 +++ b/crates/engine/src/engine/commit_tests.rs
 @@ -601,7 +601,7 @@ async fn a_patch_is_read_whole_or_not_at_all() {
@@ -2448,10 +2446,10 @@ index c9befa37e6ee779d17f73ecf6aefb0a1f4cb35f2..f79c994915616edae77c7e949c7aa0b6
              auto_route: None,
          }),
 diff --git a/crates/engine/src/engine/config.rs b/crates/engine/src/engine/config.rs
-index 97806ec794af6d797b59323eb3509d387b4c5cf1..8aa9e6a8f2fce9ac66593add03503a67779e8770 100644
+index b2ff41216d02990b556ee5f76106aa0d533f7e5b..4bce09cc37c61ff8028999e620ece2ffe0853856 100644
 --- a/crates/engine/src/engine/config.rs
 +++ b/crates/engine/src/engine/config.rs
-@@ -77,12 +77,13 @@ impl Config {
+@@ -77,17 +77,21 @@ impl Config {
  
      /// Holds the target's lock throughout, so no apply replaces it or the groups in between, but
      /// not `turn`, so it is answered while an apply is still applying.
@@ -2464,9 +2462,7 @@ index 97806ec794af6d797b59323eb3509d387b4c5cf1..8aa9e6a8f2fce9ac66593add03503a67
          proxy: &str,
 +        persist: impl FnOnce() -> bool,
      ) -> Result<Picked, SelectFailure> {
-         let mut target = match self.is_standalone() {
-             true => None,
-@@ -91,6 +92,9 @@ impl Config {
+         let mut target = self.target.lock().await;
          let runtime = tunnel.runtime().ok_or(SelectError::NoGroup)?;
          let outbounds = runtime.outbounds.clone();
          let prepared = outbounds.prepare_selection(group, proxy)?;
@@ -2474,13 +2470,13 @@ index 97806ec794af6d797b59323eb3509d387b4c5cf1..8aa9e6a8f2fce9ac66593add03503a67
 +            return Err(SelectError::StoreFailed.into());
 +        }
          let (mut is_numbered, mut picks) = (false, None);
-         if let Some(target) = target.as_deref_mut().and_then(Option::as_mut) {
+         if let Some(target) = target.as_mut() {
              is_numbered = target.pick(group, proxy).await?;
 diff --git a/crates/engine/src/engine/install.rs b/crates/engine/src/engine/install.rs
-index 2ce18e68e3bdc8007f36b67e35603c700fa4c8c8..ad4d31f5360e42625509dc85512a304958d5b1b0 100644
+index 52e9f9912b922c61bad8e1d3cda92752946139bc..444fe0f06c6e5cadc80038cb22a420e172eeb7fb 100644
 --- a/crates/engine/src/engine/install.rs
 +++ b/crates/engine/src/engine/install.rs
-@@ -36,6 +36,7 @@ pub(super) struct Prepared {
+@@ -35,6 +35,7 @@ pub(super) struct Prepared {
      pub(super) selection_seq: Option<u64>,
      pub(super) host_credential: Option<String>,
      pub(super) on_committed: Option<OnCommitted>,
@@ -2488,7 +2484,7 @@ index 2ce18e68e3bdc8007f36b67e35603c700fa4c8c8..ad4d31f5360e42625509dc85512a3049
  }
  
  struct Saved {
-@@ -44,6 +45,7 @@ struct Saved {
+@@ -43,6 +44,7 @@ struct Saved {
  }
  
  struct Steps {
@@ -2504,10 +2500,10 @@ index 2ce18e68e3bdc8007f36b67e35603c700fa4c8c8..ad4d31f5360e42625509dc85512a3049
  }
  
  impl Prepared {
-@@ -97,8 +100,17 @@ impl Prepared {
-             self.selections.replace_all(target.header.selection.clone());
-             **header = target.header.clone();
-         }
+@@ -91,6 +94,14 @@ impl Prepared {
+             Some(held) => held,
+             None => engine.config.target.clone().lock_owned().await,
+         };
 +        let reserved = if self.origin == Origin::Controller && engine.is_running() {
 +            self.state
 +                .listeners
@@ -2516,15 +2512,20 @@ index 2ce18e68e3bdc8007f36b67e35603c700fa4c8c8..ad4d31f5360e42625509dc85512a3049
 +        } else {
 +            Default::default()
 +        };
-         let durable = write_save(&self.home, save).await?;
+         let (target, durable) = match std::mem::replace(&mut self.save, Save::Own(None)) {
+             Save::Own(profile) => {
+                 if let Some(bytes) = profile {
+@@ -111,6 +122,7 @@ impl Prepared {
+             }
+         };
          Ok(Steps {
 +            reserved,
              mesh,
              watchdog,
              accepted,
-@@ -150,6 +162,11 @@ impl Saved {
+@@ -163,6 +175,11 @@ impl Saved {
          }
-         let replaced = std::mem::replace(&mut *steps.accepted, setup.target);
+         let replaced = std::mem::replace(&mut *steps.accepted, steps.target);
          engine.memory.start(steps.watchdog);
 +        if steps.reserved.release_dns {
 +            state.dns.stop().await;
@@ -2534,7 +2535,7 @@ index 2ce18e68e3bdc8007f36b67e35603c700fa4c8c8..ad4d31f5360e42625509dc85512a3049
          let Exclusive {
              applied, listeners, ..
          } = &mut *state;
-@@ -182,6 +199,7 @@ impl Saved {
+@@ -195,6 +212,7 @@ impl Saved {
              replaced: replaced.map(|target| target.picks()),
              retiring,
              mitm,
@@ -2542,7 +2543,7 @@ index 2ce18e68e3bdc8007f36b67e35603c700fa4c8c8..ad4d31f5360e42625509dc85512a3049
          }
      }
  }
-@@ -202,7 +220,7 @@ impl Live {
+@@ -215,7 +233,7 @@ impl Live {
          // snapshot would hand out an address no file holds.
          let (address, mark) = (&applied.dns_listen, applied.dns_listen_mark);
          state.dns.sync(address, mark, &self.runtime).await;
@@ -2550,8 +2551,8 @@ index 2ce18e68e3bdc8007f36b67e35603c700fa4c8c8..ad4d31f5360e42625509dc85512a3049
 +        if engine.is_running() && !self.preserve_tun {
              engine.reconcile_tun(&mut state.tun, applied).await;
          }
-         engine.mitm.finish_post_commit(self.mitm).await;
-@@ -312,7 +330,9 @@ impl Engine {
+         self.mitm.finish().await;
+@@ -306,7 +324,9 @@ impl Engine {
          if let Some(servers) = settings.system_dns.clone() {
              runtime.dns.set_system_servers(servers);
          }
@@ -2563,10 +2564,10 @@ index 2ce18e68e3bdc8007f36b67e35603c700fa4c8c8..ad4d31f5360e42625509dc85512a3049
          runtime.keep_referenced();
          self.env.tunnel.install(runtime.clone());
 diff --git a/crates/engine/src/engine/listeners.rs b/crates/engine/src/engine/listeners.rs
-index 00e04371fd214005a076fbac08887214042cfa32..0a89dcef0756a805c8cd5966fcb5bf97bb58a52c 100644
+index d570fa24b6ec3a6a5689e7ce8aca1202a1c49998..27c62d626f08900ba85c9cfc42bbd49aba1e381d 100644
 --- a/crates/engine/src/engine/listeners.rs
 +++ b/crates/engine/src/engine/listeners.rs
-@@ -16,15 +16,66 @@ pub(crate) struct ListenerSet {
+@@ -17,15 +17,66 @@ pub(crate) struct ListenerSet {
      status: Arc<Status>,
      tasks: Tasks,
      open: Listeners,
@@ -2633,7 +2634,7 @@ index 00e04371fd214005a076fbac08887214042cfa32..0a89dcef0756a805c8cd5966fcb5bf97
              open: Listeners::new(platform, Arc::new(PlatformTransparent)),
              credential: None,
              system_proxy: None,
-@@ -63,7 +114,14 @@ impl ListenerSet {
+@@ -64,7 +115,14 @@ impl ListenerSet {
          named.extend(entry.map(|addr| NamedListener::system_proxy(addr, mixed_port)));
          let errors = self
              .open
@@ -2649,7 +2650,7 @@ index 00e04371fd214005a076fbac08887214042cfa32..0a89dcef0756a805c8cd5966fcb5bf97
              .await;
          for error in &errors {
              tracing::error!("{error}");
-@@ -80,6 +138,13 @@ impl ListenerSet {
+@@ -81,6 +139,13 @@ impl ListenerSet {
          self.status.services.set_listeners(faults);
      }
  
@@ -2663,7 +2664,7 @@ index 00e04371fd214005a076fbac08887214042cfa32..0a89dcef0756a805c8cd5966fcb5bf97
      pub(super) async fn stop(&mut self) {
          self.open.stop_all(&self.tasks).await;
          self.system_proxy = None;
-@@ -94,15 +159,23 @@ pub(crate) struct DnsListen {
+@@ -95,15 +160,23 @@ pub(crate) struct DnsListen {
      tasks: Tasks,
      endpoint: Endpoint,
      server: Option<DnsServer>,
@@ -2687,7 +2688,7 @@ index 00e04371fd214005a076fbac08887214042cfa32..0a89dcef0756a805c8cd5966fcb5bf97
          }
      }
  
-@@ -119,7 +192,14 @@ impl DnsListen {
+@@ -120,7 +193,14 @@ impl DnsListen {
              return;
          }
          let endpoint = self.endpoint.clone();
@@ -2704,7 +2705,7 @@ index 00e04371fd214005a076fbac08887214042cfa32..0a89dcef0756a805c8cd5966fcb5bf97
                  tracing::info!("DNS server listening at: {address}");
                  self.server = Some(started);
 diff --git a/crates/engine/src/engine/proxies.rs b/crates/engine/src/engine/proxies.rs
-index bde5e1bedd971d2fa650eee053dc9a15303cd889..3aec5a72b7424c236c0c4d8668ab2b5b3314f0a0 100644
+index 4eb58eb289e38ba343e4a08f8fdbd2a8b07ba9e4..907b259a0dae9cbb243d1766200b17a604504b7f 100644
 --- a/crates/engine/src/engine/proxies.rs
 +++ b/crates/engine/src/engine/proxies.rs
 @@ -64,6 +64,16 @@ impl Engine {
@@ -2737,10 +2738,10 @@ index bde5e1bedd971d2fa650eee053dc9a15303cd889..3aec5a72b7424c236c0c4d8668ab2b5b
              .await??;
          let Picked {
 diff --git a/crates/engine/src/engine/setup.rs b/crates/engine/src/engine/setup.rs
-index c26a44669022b9a8e38a14aca564db7be0b27657..c1177e66c1ab2809d5c734a85b680202e8e82002 100644
+index ee90b536bad8a9b636cdfb4b671f831bba598fd9..3180d48506354d5b8011dec626d80e8fe3ed35fb 100644
 --- a/crates/engine/src/engine/setup.rs
 +++ b/crates/engine/src/engine/setup.rs
-@@ -115,6 +115,53 @@ impl Engine {
+@@ -110,6 +110,53 @@ impl Engine {
          host_credential: Option<String>,
          on_committed: Option<OnCommitted>,
          admission: PeerAdmission,
@@ -2794,7 +2795,7 @@ index c26a44669022b9a8e38a14aca564db7be0b27657..c1177e66c1ab2809d5c734a85b680202
      ) -> Result<Installed, Failure> {
          let SetupRequest {
              source,
-@@ -170,6 +217,13 @@ impl Engine {
+@@ -165,6 +212,13 @@ impl Engine {
          shape(&mut built, standalone, previous, keep);
          plan.accept.listen(&mut built.applied, !accepted, previous);
          let applied = &built.applied;
@@ -2808,7 +2809,7 @@ index c26a44669022b9a8e38a14aca564db7be0b27657..c1177e66c1ab2809d5c734a85b680202
          let controller = &applied.general.external_controller;
          peer_ports::refuse_own_ports(applied, controller, state.listeners.system_proxy())?;
          #[cfg(any(test, feature = "test-support"))]
-@@ -214,6 +268,7 @@ impl Engine {
+@@ -208,6 +262,7 @@ impl Engine {
              selection_seq: admission.selection_seq,
              host_credential,
              on_committed,
@@ -2817,7 +2818,7 @@ index c26a44669022b9a8e38a14aca564db7be0b27657..c1177e66c1ab2809d5c734a85b680202
          let replaced = self
              .hand_over(async move {
 diff --git a/crates/engine/src/engine/tests.rs b/crates/engine/src/engine/tests.rs
-index e73874b5ae7886c36411aeb1a0d0ca14891b55f8..852ef1d21ecff3e17976aa7a024d25ab5dc53203 100644
+index 3db7d60301c90d3c98071e557ef712ee8e93a540..4d7b3ebc6aec2fa881f3c8c17597bd4c0ca1ad6c 100644
 --- a/crates/engine/src/engine/tests.rs
 +++ b/crates/engine/src/engine/tests.rs
 @@ -3,7 +3,8 @@ use std::net::SocketAddr;
@@ -2866,7 +2867,7 @@ index e73874b5ae7886c36411aeb1a0d0ca14891b55f8..852ef1d21ecff3e17976aa7a024d25ab
      shuts_down_promptly(&engine).await;
  }
  
-@@ -3247,3 +3277,55 @@ async fn validating_nodes_reports_what_only_building_them_refuses() {
+@@ -3258,3 +3288,55 @@ async fn validating_nodes_reports_what_only_building_them_refuses() {
      assert_ne!(issues[3].message, issues[4].message);
      engine.shutdown().await;
  }
@@ -3033,7 +3034,7 @@ index 898787b83264ca96b9af27322d93a76b7c67b336..aac08bd0357d9352996f71c8aaae5bbb
              next.tun.enable = false;
          }
 diff --git a/crates/engine/src/engine/views.rs b/crates/engine/src/engine/views.rs
-index b5988279a526ee1d4095a19488a4b415ec467bda..959adbe68f94fdc12173be40cbc487e9dd90b61a 100644
+index d56133e8a110b24dcd6995c34c49f4f884d0e334..12651374a41ff5bf0b01f4e0ea5faca63a020d01 100644
 --- a/crates/engine/src/engine/views.rs
 +++ b/crates/engine/src/engine/views.rs
 @@ -12,8 +12,8 @@ use crate::faults::ServiceFault;
@@ -3134,10 +3135,10 @@ index b5988279a526ee1d4095a19488a4b415ec467bda..959adbe68f94fdc12173be40cbc487e9
          self.status.services.tun()
      }
 diff --git a/crates/engine/src/tun.rs b/crates/engine/src/tun.rs
-index 4aec75131ae643f2361f9437382e68f60e68e68c..6d42fb7526ebf0d15d0f36afb87090b0c736bdeb 100644
+index 2bb1a33529f8c97b2ab9e4b58360b5e57fbea3b4..0b940d4c2691676b1e462fc11204f84fab35b89b 100644
 --- a/crates/engine/src/tun.rs
 +++ b/crates/engine/src/tun.rs
-@@ -365,7 +365,7 @@ impl Engine {
+@@ -366,7 +366,7 @@ impl Engine {
          });
          let request = GeneralPatch {
              tun: Some(TunPatch {
@@ -3146,7 +3147,7 @@ index 4aec75131ae643f2361f9437382e68f60e68e68c..6d42fb7526ebf0d15d0f36afb87090b0
                  device,
                  auto_route: None,
              }),
-@@ -384,7 +384,7 @@ impl Engine {
+@@ -385,7 +385,7 @@ impl Engine {
          let ticket = self.life_ticket()?;
          let request = GeneralPatch {
              tun: Some(TunPatch {
@@ -3205,7 +3206,7 @@ index af5f2a49d65d32085a124a0a1d666a1194d89520..746a236377e6840d56a99aad138c0d8f
                  auto_route: Some(false),
              });
 diff --git a/crates/group/src/outbounds/select.rs b/crates/group/src/outbounds/select.rs
-index 04321e16a659c4087bbd14b99bca53476fff1594..9e9602c8f910c08af1dbe5890ce0fb68a95141c6 100644
+index 6659f72b307d88ccaf70de1036a148f873efef0a..b20cd2d75ef99a171aaed1c7552dba76eeee496c 100644
 --- a/crates/group/src/outbounds/select.rs
 +++ b/crates/group/src/outbounds/select.rs
 @@ -18,6 +18,7 @@ pub enum SelectError {
@@ -3216,29 +3217,8 @@ index 04321e16a659c4087bbd14b99bca53476fff1594..9e9602c8f910c08af1dbe5890ce0fb68
  }
  
  /// A pick checked against the groups in force and not yet stored.
-@@ -87,6 +88,20 @@ impl Outbounds {
-     /// moved once `probe_selection` has run. A fallback member believed dead is
-     /// marked under test before it is stored, so routing in between cannot drop
-     /// the pick before the test decides.
-+    /// Runs a persistence hook after validation and before changing the live pick.
-+    pub fn stage_selection_with(
-+        &self,
-+        group: &str,
-+        proxy: &str,
-+        persist: impl FnOnce() -> bool,
-+    ) -> Result<Staged, SelectError> {
-+        let prepared = self.prepare_selection(group, proxy)?;
-+        if !persist() {
-+            return Err(SelectError::StoreFailed);
-+        }
-+        Ok(self.publish_selection(prepared))
-+    }
-+
-     pub fn publish_selection(&self, prepared: Prepared) -> Staged {
-         let Prepared { target, proxy } = prepared;
-         let group = target.name();
 diff --git a/crates/inbound/src/lib.rs b/crates/inbound/src/lib.rs
-index a3672dabea3d82b7564d946001f7b5b678ced3fe..a537aadbdb9e7ec9c7f273563806d367ea01f066 100644
+index ec307c15eb8694cb0f0346ecfe292bce008504d9..11db47071bc73a4645b169e2f99ac5555691808c 100644
 --- a/crates/inbound/src/lib.rs
 +++ b/crates/inbound/src/lib.rs
 @@ -23,7 +23,7 @@ use std::io;
@@ -3247,11 +3227,11 @@ index a3672dabea3d82b7564d946001f7b5b678ced3fe..a537aadbdb9e7ec9c7f273563806d367
  pub use listener::{HeldPort, ListenerId, NamedListener, ProxyAuth, Service, Settings, held_ports};
 -pub use listeners::Listeners;
 +pub use listeners::{InterceptListener, Listeners, ReservedListeners};
- pub use spec::{ListenSpec, parse_credential};
+ pub use spec::ListenSpec;
  pub use transparent::{PlatformTransparent, TproxyDatagram, Transparent};
  
 diff --git a/crates/inbound/src/listeners.rs b/crates/inbound/src/listeners.rs
-index 997346843b25a9c4388390f55d46f6a4d86688c9..301d729fdc52b05e5635d151264407b1a72cfb3e 100644
+index bdd08b4bb50b0a8adbdf6f20f411985acfc818d6..da9c6150ffc5c3f1ea8a683ffd63e7d636e49378 100644
 --- a/crates/inbound/src/listeners.rs
 +++ b/crates/inbound/src/listeners.rs
 @@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
@@ -3672,10 +3652,10 @@ index 0000000000000000000000000000000000000000..fbe86cd6bf047473aa11966e48183dcf
 +    }
 +}
 diff --git a/crates/platform/src/home/mod.rs b/crates/platform/src/home/mod.rs
-index 429cadc278082a64d5071022060c90ec3b39935e..cc4f42bed1dbf103cba076489fed36d71186b28a 100644
+index 3f72047c13d8f282115f77fcdb6dc54a18db5aac..26708f4488c80efeae5661b3cd640d67cf6b2b8b 100644
 --- a/crates/platform/src/home/mod.rs
 +++ b/crates/platform/src/home/mod.rs
-@@ -578,6 +578,18 @@ impl HomeDir {
+@@ -613,6 +613,18 @@ impl HomeDir {
          self.replace_with(path.as_ref(), true, fill)
      }
  
@@ -3737,10 +3717,10 @@ index 3592e637b8b4343e6a78c5e50d1e2390441bea33..b697458d6e04c78dbd2268fb4ed6359f
                  backoff = (backoff * 2).min(SSE_BACKOFF_MAX);
              }
 diff --git a/crates/proxy/src/server/hysteria2/realm/tests.rs b/crates/proxy/src/server/hysteria2/realm/tests.rs
-index 32514c949970950b29c16ad32854f6f5de21e22c..46bbafbf6ad98b1a97394fe2e76ea2ab46aa2b84 100644
+index a9d95289811e8ea786c6b3e6599273a6aee348d1..13c436c1409080bb255ac4833476345dcd417cfd 100644
 --- a/crates/proxy/src/server/hysteria2/realm/tests.rs
 +++ b/crates/proxy/src/server/hysteria2/realm/tests.rs
-@@ -627,3 +627,95 @@ async fn handle_punch_aborts_immediately_on_stop_during_unresponsive_stun() {
+@@ -681,3 +681,95 @@ async fn handle_punch_aborts_immediately_on_stop_during_unresponsive_stun() {
      );
      drop(blackhole);
  }
