@@ -1,8 +1,8 @@
 diff --git a/.agents/benchmarking.md b/.agents/benchmarking.md
-index 2de334bfca260738654591df5a7046ab91c557cc..b466f12f7d487e3111e25586b2df0b1739068619 100644
+index ac2f5aeb367544afc25682e59e2c437dbc3f2413..1e61f0f8815641deb7e599bc869deab56a84c9dc 100644
 --- a/.agents/benchmarking.md
 +++ b/.agents/benchmarking.md
-@@ -364,7 +364,8 @@ behavior. A first-byte timeout error reports `connect_ms`, ready flow count and
+@@ -367,7 +367,8 @@ behavior. A first-byte timeout error reports `connect_ms`, ready flow count and
  (`no bytes moved`) error reports `connect_ms`, `first_byte_ms`, `warmup_ms`, `warmup_bytes` and `window_ms`. When
  probing a broken core or case that accepts connections without moving payload bytes, each trial (including the
  warmup trial) waits up to `--first-byte-timeout`; lower the flag or pass `0` to keep full runs short. Background
@@ -13,10 +13,10 @@ index 2de334bfca260738654591df5a7046ab91c557cc..b466f12f7d487e3111e25586b2df0b17
  The `mitm-*` cases are tiers of Concord's MITM, all DIRECT, for Concord cores only (neither sing-box nor mihomo has
  MITM): `mitm-off` (no section), `mitm-pass` (on, the origin not listed), `mitm` (the origin decrypted, no rule acting on
 diff --git a/Cargo.lock b/Cargo.lock
-index 6fac0e7e14a9fdde9762853959dd555cdbbc824d..52cd48f7f170e57cf17062bc2b63fc9a8243727d 100644
+index abc3830ed33a1c32604c13185d9278d14a1e3a42..58147f1f8e1fba6222458270a49f456aab785f36 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -6266,8 +6266,6 @@ dependencies = [
+@@ -6351,8 +6351,6 @@ dependencies = [
  [[package]]
  name = "ssh-key"
  version = "0.7.0-rc.11"
@@ -26,7 +26,7 @@ index 6fac0e7e14a9fdde9762853959dd555cdbbc824d..52cd48f7f170e57cf17062bc2b63fc9a
   "argon2",
   "bcrypt-pbkdf",
 diff --git a/Cargo.toml b/Cargo.toml
-index 1bfe5474799c2c140a8f3b08429eb8863565bf43..3081b72578d207fdac339f5a19101761ee557e0b 100644
+index eaa001c8256b426e0b64610b2c61c9beac507e59..34b4d16d7b384b70bed0c9faa2fc8f70db4539f1 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -39,7 +39,7 @@ members = [
@@ -38,7 +38,7 @@ index 1bfe5474799c2c140a8f3b08429eb8863565bf43..3081b72578d207fdac339f5a19101761
  
  [workspace.package]
  version = "0.1.1"
-@@ -368,6 +368,7 @@ quinn = { path = "vendor/quinn" }
+@@ -379,6 +379,7 @@ quinn = { path = "vendor/quinn" }
  quinn-proto = { path = "vendor/quinn-proto" }
  quinn-udp = { path = "vendor/quinn-udp" }
  shadowsocks = { path = "vendor/shadowsocks" }
@@ -559,10 +559,10 @@ index 4bcda877078e08369e1c43f48669fcb1468c69cd..8f3e83eaa32fa09cce9f14a94b80c234
              .await
      }
 diff --git a/crates/api/src/watch.rs b/crates/api/src/watch.rs
-index f541e513ac35549a33e04fc330f0b7b30fbd138d..178848350ab3950f4310595f4a43ac7ba1cf143d 100644
+index c30301971962495e9a3af0413c168b0ca3049c0d..3885762022688b58d37a1027f830c78a6d98cc2f 100644
 --- a/crates/api/src/watch.rs
 +++ b/crates/api/src/watch.rs
-@@ -177,17 +177,15 @@ impl ProxyMemo {
+@@ -190,17 +190,15 @@ impl ProxyMemo {
              .filter(|(name, node)| self.nodes.get(*name) != Some(node))
              .map(|(_, node)| node.into())
              .collect();
@@ -589,7 +589,7 @@ index f541e513ac35549a33e04fc330f0b7b30fbd138d..178848350ab3950f4310595f4a43ac7b
          removed.sort_unstable();
          let order = (next.order != self.order)
              .then(|| next.order.iter().map(ToString::to_string).collect());
-@@ -324,9 +322,11 @@ mod tests {
+@@ -337,9 +335,11 @@ mod tests {
              nodes.remove(&name);
          }
          for group in delta.groups {
@@ -601,7 +601,7 @@ index f541e513ac35549a33e04fc330f0b7b30fbd138d..178848350ab3950f4310595f4a43ac7b
              nodes.insert(node.name.clone(), node);
          }
      }
-@@ -438,7 +438,7 @@ mod tests {
+@@ -451,7 +451,7 @@ mod tests {
              d2_fast.order.as_deref(),
              Some(&["swap".to_string(), "G1".to_string()][..])
          );
@@ -610,7 +610,7 @@ index f541e513ac35549a33e04fc330f0b7b30fbd138d..178848350ab3950f4310595f4a43ac7b
          assert_eq!(d2_fast.nodes.len(), 1);
          assert_eq!(d2_fast.nodes[0].name, "G2");
          assert_eq!(d2_fast.nodes[0].provider.as_deref(), Some("p2"));
-@@ -447,6 +447,8 @@ mod tests {
+@@ -460,6 +460,8 @@ mod tests {
          let d2_slow = slow.advance(v2);
          apply_delta(&mut slow_order, &mut slow_groups, &mut slow_nodes, d2_slow);
  
@@ -620,10 +620,10 @@ index f541e513ac35549a33e04fc330f0b7b30fbd138d..178848350ab3950f4310595f4a43ac7b
          assert_eq!(fast_groups, slow_groups);
          assert_eq!(fast_nodes, slow_nodes);
 diff --git a/crates/api/tests/behaviour.rs b/crates/api/tests/behaviour.rs
-index 6b133d11c24678ac72335a2d125bb1c6705a958f..7fc039bd7dd50ad345f5372fd25bc88c302f2901 100644
+index a9a44eade852163c71ff86595aacd386063d73cb..e681ffca347d972a77b7da4d7c28991b1df80892 100644
 --- a/crates/api/tests/behaviour.rs
 +++ b/crates/api/tests/behaviour.rs
-@@ -4002,3 +4002,52 @@ fn memory_stats_accept_legacy_rss_and_optional_views() {
+@@ -4004,3 +4004,52 @@ fn memory_stats_accept_legacy_rss_and_optional_views() {
      let accepted = objects.map(|raw| serde_json::from_str::<CoreStatsParams>(raw).ok());
      assert_eq!(accepted, [None, None]);
  }
@@ -703,10 +703,10 @@ index d828c05a4f9c3b98c283d7cd2e311d91ef59709d..e8001d68104a876bca6d6f1ec7526ee7
  
  impl<S: AsyncRead + Unpin, R: ReadLayer> AsyncRead for HeadRead<S, R> {
 diff --git a/crates/common/src/lib.rs b/crates/common/src/lib.rs
-index 0fcae3f9460765442df2e3874172b4d87e618c59..d90e88ea9508a738ce63951eab89104d5cf54294 100644
+index 1856d3e26436112aeca4ede681b182fb8ec785c3..d2831a36effb1d1401b89f195bc8724f06eca4f5 100644
 --- a/crates/common/src/lib.rs
 +++ b/crates/common/src/lib.rs
-@@ -139,7 +139,7 @@ pub use outbound::{
+@@ -142,7 +142,7 @@ pub use outbound::{
  };
  pub use outbound_kind::{OutboundKind, Unavailable};
  #[cfg(feature = "io")]
@@ -843,7 +843,7 @@ index 3ee4246591b61835c78de2b2e6231e3748d1665a..0531755d40d6c9fd809140301b1defdd
          resolver: Arc::new(Nowhere),
          nodes: Arc::new(Nowhere),
 diff --git a/crates/config/src/dns.rs b/crates/config/src/dns.rs
-index e967de7fed5bbc5c39607b8a6c052c30faf293d8..abcb5c761f654d8ceec12f045d6be60195114463 100644
+index b9bbae9573f22b569da994f8c483d1cd9c920723..4fb3af73ecc736724fb6f9359723149938cd7bea 100644
 --- a/crates/config/src/dns.rs
 +++ b/crates/config/src/dns.rs
 @@ -504,6 +504,7 @@ pub struct DnsConfig {
@@ -854,7 +854,7 @@ index e967de7fed5bbc5c39607b8a6c052c30faf293d8..abcb5c761f654d8ceec12f045d6be601
      pub proxy_server_nameserver_policy: Vec<PolicyEntry>,
      pub listen: String,
      pub listen_routing_mark: u32,
-@@ -581,9 +582,7 @@ fn cidr_entry(text: &str) -> Result<IpCidr> {
+@@ -571,9 +572,7 @@ fn cidr_entry(text: &str) -> Result<IpCidr> {
  impl DnsConfig {
      fn read_fake_ip(&mut self, range: &str, range6: &str, ipv6: bool) -> Result<()> {
          self.fake_ip_range = fake_ip_range(range, "fake-ip-range", true)?;
@@ -865,7 +865,7 @@ index e967de7fed5bbc5c39607b8a6c052c30faf293d8..abcb5c761f654d8ceec12f045d6be601
          if self.enhanced_mode == EnhancedMode::FakeIp {
              if self.fake_ip_filter_mode == FakeIpFilterMode::Rule {
                  self.fake_ip_filter_rules = fake_ip_rules(&self.fake_ip_filter)?;
-@@ -605,7 +604,7 @@ impl DnsConfig {
+@@ -595,7 +594,7 @@ impl DnsConfig {
          // Disabled DNS still rejects two empty ranges, but builds no pool to check for usability.
          let v6 = self
              .fake_ip_range6
@@ -874,7 +874,7 @@ index e967de7fed5bbc5c39607b8a6c052c30faf293d8..abcb5c761f654d8ceec12f045d6be601
          if self.fake_ip_range.is_none() && v6.is_none() {
              return Err(ConfigError::new(
                  "disallow `fake-ip-range` and `fake-ip-range6` both empty with fake-ip mode",
-@@ -642,6 +641,22 @@ impl DnsConfig {
+@@ -632,6 +631,22 @@ impl DnsConfig {
              .collect()
      }
  
@@ -897,7 +897,7 @@ index e967de7fed5bbc5c39607b8a6c052c30faf293d8..abcb5c761f654d8ceec12f045d6be601
      pub fn upstream_proxy_names(&self) -> impl Iterator<Item = &str> {
          let direct = [
              &self.nameserver,
-@@ -704,6 +719,17 @@ mod tests {
+@@ -694,6 +709,17 @@ mod tests {
          assert!(DnsConfig::read(&map, true).is_err());
      }
  
@@ -1549,7 +1549,7 @@ index bbf982d88b7ecb46b2886d067b035f53d8f36396..7f95571596b3b641ed725cb56d13865e
      }
      Ok(enhancer.with_mapping())
 diff --git a/crates/dns/src/engine.rs b/crates/dns/src/engine.rs
-index 4aa7581951e697898bdd9eac0208d5546a5ca140..a227ebc73a1859a3abb7e0dd26e1a9c0bb8c9e78 100644
+index db1129ad8410ffa36c291b75d44f2271a1d4c5de..5cb66a95730df345c46056cc780a9ec6d38a7676 100644
 --- a/crates/dns/src/engine.rs
 +++ b/crates/dns/src/engine.rs
 @@ -130,6 +130,10 @@ impl Resolver {
@@ -1564,7 +1564,7 @@ index 4aa7581951e697898bdd9eac0208d5546a5ca140..a227ebc73a1859a3abb7e0dd26e1a9c0
          for resolver in self.with_own() {
              resolver.dial.set_ipv6(enabled);
 diff --git a/crates/dns/src/enhance.rs b/crates/dns/src/enhance.rs
-index b7ffabdb7af323e588c2f2e2c1b4f3e0c94ac1dd..8aeb3e0b8bd48394e06f7dea925b1d1a92839990 100644
+index 0c44c8efd6acd0bd86883bc874be16668c427bd3..e798ba19d89153ccf539a612b5f2059bf2d96656 100644
 --- a/crates/dns/src/enhance.rs
 +++ b/crates/dns/src/enhance.rs
 @@ -34,6 +34,7 @@ pub(crate) struct Enhancer {
@@ -1623,7 +1623,7 @@ index b7ffabdb7af323e588c2f2e2c1b4f3e0c94ac1dd..8aeb3e0b8bd48394e06f7dea925b1d1a
          }
          Ok(resp)
 diff --git a/crates/dns/src/fakeip.rs b/crates/dns/src/fakeip.rs
-index cc03879a4c639f7b0bbe8aede3f800bb9e511c4b..c69049c49d94b48b4ceda41ed72456420296d1b2 100644
+index 681193a70dfee9e6b3aa4ade65cc1d5e01821867..d0bbd0d077e4fcab93340db2a3c6fabaa1bea6f0 100644
 --- a/crates/dns/src/fakeip.rs
 +++ b/crates/dns/src/fakeip.rs
 @@ -80,6 +80,14 @@ impl FakeIpPool {
@@ -1661,7 +1661,7 @@ index cc03879a4c639f7b0bbe8aede3f800bb9e511c4b..c69049c49d94b48b4ceda41ed7245642
      fn allocation_starts_at_network_plus_four_and_is_stable() {
          let pool = pool("192.168.0.1/29");
 diff --git a/crates/dns/src/scripted.rs b/crates/dns/src/scripted.rs
-index 86f4d6a801eebf2e44d1dff8e746d47c607dfdca..e3bc89b94d7f24279df981bcc79ec95e64588e37 100644
+index 7d4f765f79d9a24539f9c28858ccfee9603591de..6a825be7f71bcb4ad520ed988c7db66b92af0d5f 100644
 --- a/crates/dns/src/scripted.rs
 +++ b/crates/dns/src/scripted.rs
 @@ -215,7 +215,13 @@ impl ScriptAnswers {
@@ -1680,10 +1680,10 @@ index 86f4d6a801eebf2e44d1dff8e746d47c607dfdca..e3bc89b94d7f24279df981bcc79ec95e
                  kept.answers.remove(&key);
              }
 diff --git a/crates/dns/src/tests/mod.rs b/crates/dns/src/tests/mod.rs
-index 47a4390abcee2978b309c38a55c201aae8639f5b..17fdf27984a0b93b96c20b657d1759828b9100dc 100644
+index 6d8382d2ed1a7c3fd6100910363652642bb32c13..2b72435622ceac01c5d2a000a4a7ab38572afe3b 100644
 --- a/crates/dns/src/tests/mod.rs
 +++ b/crates/dns/src/tests/mod.rs
-@@ -943,6 +943,45 @@ async fn ask_a(resolver: &crate::Resolver, host: &str) -> Message {
+@@ -945,6 +945,45 @@ async fn ask_a(resolver: &crate::Resolver, host: &str) -> Message {
      parse(&reply)
  }
  
@@ -1828,10 +1828,10 @@ index e40cad85b11c117c81f5ebade03c2fb22a8adf0b..48063a4ed3323b1d113e4cc8068d692d
          let runtime = self
              .runtime()
 diff --git a/crates/engine/src/engine/install.rs b/crates/engine/src/engine/install.rs
-index 407c3c984635679df5dc0a218da2b3a723ba8478..52e9f9912b922c61bad8e1d3cda92752946139bc 100644
+index c2dcfcc300626a66830f01e6ee6d155d6e3ca6a6..d668f960b99d4ae7549c9530d434a054a4badc4c 100644
 --- a/crates/engine/src/engine/install.rs
 +++ b/crates/engine/src/engine/install.rs
-@@ -124,11 +124,22 @@ impl Saved {
+@@ -127,11 +127,22 @@ impl Saved {
      async fn install(self, engine: &Engine) -> Live {
          let Saved { setup, mut steps } = self;
          let (mut state, built) = (setup.state, setup.built);
@@ -1884,7 +1884,7 @@ index 025c7fd0251c3cfd17f285b2230961553892a34d..9824b8537e63630ca68b6ecf41a3026c
      Failure::Request {
          provider: Some(name.to_string()),
 diff --git a/crates/engine/src/engine/setup.rs b/crates/engine/src/engine/setup.rs
-index e28f257206a5d16dde07b8e230bd37c2d3b64933..ee90b536bad8a9b636cdfb4b671f831bba598fd9 100644
+index a9ea973d03fa70ea1cfd07d39ce232ad0cfb74b6..5f9ce2187743e29ac763352f712e80437f1d66f6 100644
 --- a/crates/engine/src/engine/setup.rs
 +++ b/crates/engine/src/engine/setup.rs
 @@ -135,7 +135,8 @@ impl Engine {
@@ -1920,10 +1920,10 @@ index 7c433e4e1877abacc6d767405f2b5e211b769271..6d146076db13ecfa231557762758a9c6
          self: &Arc<Self>,
          group: &str,
 diff --git a/crates/engine/src/engine/tests.rs b/crates/engine/src/engine/tests.rs
-index 76e890b2f5d000e5952cd21cba352a4905b1699a..3db7d60301c90d3c98071e557ef712ee8e93a540 100644
+index d3e74fe66b843a193c3c75453ff5c69684470e6c..23607da1c7e1e255511c3e6c43aec9ea00e6f02c 100644
 --- a/crates/engine/src/engine/tests.rs
 +++ b/crates/engine/src/engine/tests.rs
-@@ -931,8 +931,10 @@ fn fake_ip_resolver(engine: &Engine, ipv6: bool) -> Arc<concord_dns::Resolver> {
+@@ -926,8 +926,10 @@ fn fake_ip_resolver(engine: &Engine, ipv6: bool) -> Arc<concord_dns::Resolver> {
      use concord_dns::{NoRules, Resolver, ResolverDeps};
  
      let profile = concord_config::load_str(
@@ -1936,7 +1936,7 @@ index 76e890b2f5d000e5952cd21cba352a4905b1699a..3db7d60301c90d3c98071e557ef712ee
          &Default::default(),
      )
      .unwrap();
-@@ -2977,6 +2979,50 @@ async fn inspecting_a_rule_set_names_its_type_and_compiles_nothing() {
+@@ -2972,6 +2974,50 @@ async fn inspecting_a_rule_set_names_its_type_and_compiles_nothing() {
      assert!(engine.inspect_rule_set("../ips", "", false).await.is_err());
  }
  
@@ -2254,7 +2254,7 @@ index cf1dfb265a3ecf6961db87fa2af0f1c325471503..910eb64e8818dc47b2ec64aa4cd1c0f9
      async fn dns_load_errors_reach_validate_and_check() {
          let dir = tempfile::tempdir().unwrap();
 diff --git a/crates/engine/src/resources/rule_providers.rs b/crates/engine/src/resources/rule_providers.rs
-index 1e98a894ef94a60d8b25f24f8841bc5fd732bc02..f2899b0c0a9cd287d3f70d49b9d7dac94aed0d04 100644
+index 2e0b3a45ee9c232431cbd1250183621898645858..1e4f83ade254130d862fb29e8dd1095d5eb42bdd 100644
 --- a/crates/engine/src/resources/rule_providers.rs
 +++ b/crates/engine/src/resources/rule_providers.rs
 @@ -1,7 +1,7 @@
@@ -2274,7 +2274,7 @@ index 1e98a894ef94a60d8b25f24f8841bc5fd732bc02..f2899b0c0a9cd287d3f70d49b9d7dac9
      pub list: Vec<Arc<RuleProvider>>,
      keep: HashSet<String>,
      env: Arc<CompileEnv>,
-@@ -170,6 +171,7 @@ impl RuleProviders {
+@@ -171,6 +172,7 @@ impl RuleProviders {
              }));
          }
          Ok(RuleProviders {
@@ -2282,7 +2282,7 @@ index 1e98a894ef94a60d8b25f24f8841bc5fd732bc02..f2899b0c0a9cd287d3f70d49b9d7dac9
              list,
              keep,
              env: Arc::new(CompileEnv::new(geo.store.clone(), store.clone())),
-@@ -195,6 +197,13 @@ impl RuleProviders {
+@@ -205,6 +207,13 @@ impl RuleProviders {
          self.network.bump();
      }
  
@@ -2296,7 +2296,7 @@ index 1e98a894ef94a60d8b25f24f8841bc5fd732bc02..f2899b0c0a9cd287d3f70d49b9d7dac9
      pub fn get(&self, name: &str) -> Option<&Arc<RuleProvider>> {
          self.list.iter().find(|provider| provider.def.name == name)
      }
-@@ -421,6 +430,13 @@ impl Contents for Rules<'_> {
+@@ -444,6 +453,13 @@ impl Contents for Rules<'_> {
      type Parsed = ParsedRuleSet;
      type Error = RuleLoadError;
  
@@ -2311,10 +2311,10 @@ index 1e98a894ef94a60d8b25f24f8841bc5fd732bc02..f2899b0c0a9cd287d3f70d49b9d7dac9
          Context {
              events: &*self.all.events,
 diff --git a/crates/engine/src/tun.rs b/crates/engine/src/tun.rs
-index 165b97e587264adcabe2edb8209f8626671ab56f..2bb1a33529f8c97b2ab9e4b58360b5e57fbea3b4 100644
+index d0bc282dd7e59717d09f55da4194d3432ac97b96..72c4ed688a10af0bc4d051fd65afe1ca899f1949 100644
 --- a/crates/engine/src/tun.rs
 +++ b/crates/engine/src/tun.rs
-@@ -47,12 +47,12 @@ impl SelfExclusion for KeepOffDevice {
+@@ -44,12 +44,12 @@ impl SelfExclusion for KeepOffDevice {
              .set_excluded_interfaces(vec![device.to_string()]);
          self.sockets.set_auto_detect_interface(self.auto_detect);
          self.sockets.set_forced_mark(output_mark.unwrap_or(0));
@@ -2332,7 +2332,7 @@ index 165b97e587264adcabe2edb8209f8626671ab56f..2bb1a33529f8c97b2ab9e4b58360b5e5
          }
      }
  
-@@ -60,6 +60,9 @@ impl SelfExclusion for KeepOffDevice {
+@@ -57,6 +57,9 @@ impl SelfExclusion for KeepOffDevice {
          self.sockets.set_auto_detect_interface(false);
          self.sockets.set_forced_mark(0);
          self.platform.set_excluded_interfaces(Vec::new());
@@ -2362,7 +2362,7 @@ index 7218ae5cdde08033ab2a2b5d6308936e80aa8814..00835e0fb2389e7bef3ff5a4571beef2
  pub struct MemoryStats {
      pub rss: u64,
 diff --git a/crates/engine/tests/e2e.rs b/crates/engine/tests/e2e.rs
-index c0d640e30d323d414cf5507d982495bcc4351101..4cab73f5c698b874c2eaef38dc1ba98110507a8b 100644
+index c207949147984950a92521d884516794aae77562..5a27fefa3990b23980bb08aa4eff8a81abd7c6ac 100644
 --- a/crates/engine/tests/e2e.rs
 +++ b/crates/engine/tests/e2e.rs
 @@ -18,6 +18,7 @@ use concord_engine::{
@@ -2464,7 +2464,7 @@ index c0d640e30d323d414cf5507d982495bcc4351101..4cab73f5c698b874c2eaef38dc1ba981
      rig.engine.shutdown().await;
  }
  
-@@ -2377,6 +2432,75 @@ async fn a_rule_provider_reports_every_fetch_whatever_started_it() {
+@@ -2450,6 +2505,75 @@ async fn a_rule_provider_reports_every_fetch_whatever_started_it() {
      rig.engine.shutdown().await;
  }
  
@@ -2540,7 +2540,7 @@ index c0d640e30d323d414cf5507d982495bcc4351101..4cab73f5c698b874c2eaef38dc1ba981
  #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
  async fn a_rule_provider_update_and_side_load_from_a_caller_are_reported() {
      let rig = Rig::new();
-@@ -2421,3 +2545,75 @@ impl TestDelay for Engine {
+@@ -2494,3 +2618,75 @@ impl TestDelay for Engine {
              .await
      }
  }
@@ -2617,7 +2617,7 @@ index c0d640e30d323d414cf5507d982495bcc4351101..4cab73f5c698b874c2eaef38dc1ba981
 +    }
 +}
 diff --git a/crates/engine/tests/e2e/inbounds.rs b/crates/engine/tests/e2e/inbounds.rs
-index 631a49abac0de355f03b00940f794c2218faa59c..60dcceca42d79f79d577248e891cbf8767e722a9 100644
+index 5fe80cf984bb30f45c868daa25aa4ccc717d8e2f..e9299feedaac80744109a4b9f906f85f44f18401 100644
 --- a/crates/engine/tests/e2e/inbounds.rs
 +++ b/crates/engine/tests/e2e/inbounds.rs
 @@ -7,6 +7,37 @@ async fn closed(port: u16) -> bool {
@@ -2658,7 +2658,7 @@ index 631a49abac0de355f03b00940f794c2218faa59c..60dcceca42d79f79d577248e891cbf87
  #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
  async fn profile_listeners_and_tunnels_open_and_close_with_the_listeners() {
      let echo = tcp_echo().await;
-@@ -2633,3 +2664,44 @@ async fn socks5_udp_control_close_immediately_tears_down_tunnel_session() {
+@@ -2641,3 +2672,44 @@ async fn socks5_udp_control_close_immediately_tears_down_tunnel_session() {
  
      rig.engine.shutdown().await;
  }
@@ -2852,10 +2852,10 @@ index 783f5b99bd1635fe583d3a59ebf7ba7af397ce88..b87d1961252ce367210eae5af4ef70b0
                  mesh: None,
              }),
 diff --git a/crates/mesh/src/testing.rs b/crates/mesh/src/testing.rs
-index bcc02f3bb769fce29d2a78a37785063f7b0f7671..5a900203ac13049b2e01ec72eb675b7d4ff22970 100644
+index c10dac4d603985abf4699045098b03bc78f0c9d7..2ba0930612a5e8021a623cb49fa19c13193a535a 100644
 --- a/crates/mesh/src/testing.rs
 +++ b/crates/mesh/src/testing.rs
-@@ -207,6 +207,7 @@ pub(crate) fn test_env() -> DialEnv {
+@@ -208,6 +208,7 @@ pub(crate) fn test_env() -> DialEnv {
          events: Arc::new(QuietEvents),
          sock_opts: SockOpts::default(),
          tcp_concurrent: false,
@@ -2864,7 +2864,7 @@ index bcc02f3bb769fce29d2a78a37785063f7b0f7671..5a900203ac13049b2e01ec72eb675b7d
          mesh: None,
      }
 diff --git a/crates/net/src/loopback.rs b/crates/net/src/loopback.rs
-index ff79c54310778672790a3da4e630838b5f1d742b..c4781516a0b49db51d35bc8360070cd8faa23e41 100644
+index 1a31ee494d0460deb7b91b96ebcbf26e6f8f90ca..10288a54e01ec8b0d9400b2b47a63b4f3e800957 100644
 --- a/crates/net/src/loopback.rs
 +++ b/crates/net/src/loopback.rs
 @@ -6,7 +6,7 @@ use std::task::{Context, Poll};
@@ -2894,16 +2894,16 @@ index ff79c54310778672790a3da4e630838b5f1d742b..c4781516a0b49db51d35bc8360070cd8
          })
      }
  
-@@ -65,7 +65,7 @@ impl LoopbackGuard {
+@@ -64,7 +64,7 @@ impl LoopbackGuard {
+             return Ok(());
          }
          let ip = unmap(src.ip());
-         let local = ip.is_loopback() || ip.is_unspecified() || is_local_ip(ip);
--        if local && self.udp_ports.contains(&(ip.is_ipv6(), src.port())) {
-+        if local && self.udp_ports.contains_key(&(ip.is_ipv6(), src.port())) {
+-        if self.udp_ports.contains(&(ip.is_ipv6(), src.port()))
++        if self.udp_ports.contains_key(&(ip.is_ipv6(), src.port()))
+             && (ip.is_loopback() || ip.is_unspecified() || is_local_ip(ip))
+         {
              return Err(CoreError::Loopback(src.to_string()).into());
-         }
-         Ok(())
-@@ -96,16 +96,16 @@ impl LoopbackGuard {
+@@ -97,16 +97,16 @@ impl LoopbackGuard {
      }
  
      pub fn track_udp(self: &Arc<Self>, socket: &UdpSocket) -> UdpTicket {
@@ -2924,7 +2924,7 @@ index ff79c54310778672790a3da4e630838b5f1d742b..c4781516a0b49db51d35bc8360070cd8
          }
      }
  }
-@@ -266,8 +266,11 @@ pub struct UdpTicket {
+@@ -267,8 +267,11 @@ pub struct UdpTicket {
  
  impl Drop for UdpTicket {
      fn drop(&mut self) {
@@ -2938,7 +2938,7 @@ index ff79c54310778672790a3da4e630838b5f1d742b..c4781516a0b49db51d35bc8360070cd8
          }
      }
  }
-@@ -465,6 +468,23 @@ mod tests {
+@@ -466,6 +469,23 @@ mod tests {
          assert!(!refused(&v4));
      }
  
@@ -3463,7 +3463,7 @@ index 4a7ccc9bbb2840c7e89f85509023d5d572759242..3b639e23e9cc4fbdfca8db41d1e01cf1
          mesh: None,
      }
 diff --git a/crates/proxy/src/vless/stream.rs b/crates/proxy/src/vless/stream.rs
-index ec268fe6d73ca8afd4f04fb44185aa3bad79c3f2..833fd165c2e4ae1a90097be1e21b90c7530de0d2 100644
+index e62e38b3d3fadcd36bc583f74dffded05e329416..52b6028af3826845e1403daa4e1e182f5ff18f84 100644
 --- a/crates/proxy/src/vless/stream.rs
 +++ b/crates/proxy/src/vless/stream.rs
 @@ -4,14 +4,14 @@ use std::pin::Pin;
@@ -3503,7 +3503,7 @@ index ec268fe6d73ca8afd4f04fb44185aa3bad79c3f2..833fd165c2e4ae1a90097be1e21b90c7
      fn switch_to_direct_read(&mut self) -> io::Result<()> {
          let mut plain = std::mem::take(&mut self.plain);
          plain.drain(..self.plain_pos);
-@@ -369,6 +381,23 @@ impl<R: VisionRead> VisionReader<R> {
+@@ -367,6 +379,23 @@ impl<R: VisionRead> VisionReader<R> {
  }
  
  impl<W: VisionWrite> VisionWriter<W> {
@@ -3527,7 +3527,7 @@ index ec268fe6d73ca8afd4f04fb44185aa3bad79c3f2..833fd165c2e4ae1a90097be1e21b90c7
      fn stage_filtered(&mut self, data: &[u8]) {
          if data.is_empty() {
              let user_once = &mut self.user_once;
-@@ -608,8 +637,42 @@ impl<R: VisionRead, W: VisionWrite> AsyncWrite for Vision<R, W> {
+@@ -606,8 +635,42 @@ impl<R: VisionRead, W: VisionWrite> AsyncWrite for Vision<R, W> {
  }
  
  impl<R: VisionRead, W: VisionWrite> Stream for Vision<R, W> {
@@ -3572,7 +3572,7 @@ index ec268fe6d73ca8afd4f04fb44185aa3bad79c3f2..833fd165c2e4ae1a90097be1e21b90c7
  
      fn into_split(self: Box<Self>) -> (BoxRead, BoxWrite) {
          let Vision { reader, writer } = *self;
-@@ -1142,4 +1205,128 @@ mod tests {
+@@ -1137,4 +1200,128 @@ mod tests {
          assert_eq!(&got, b"left-opened-raw");
          assert_eq!(reader.plain.capacity(), 0);
      }
@@ -3702,10 +3702,10 @@ index ec268fe6d73ca8afd4f04fb44185aa3bad79c3f2..833fd165c2e4ae1a90097be1e21b90c7
 +    }
  }
 diff --git a/crates/proxy/src/vless/vision_io.rs b/crates/proxy/src/vless/vision_io.rs
-index 155d7d71b1c0091616cb51585aa33075dbb85144..1cb51d187ef168d10a9e9fdbf28af58631ffaa01 100644
+index a72b0d14a3be6aa478ed613e2462ad585ae26ef9..e410c4ae2d5e09797121013b0b63ac47fa02ebd3 100644
 --- a/crates/proxy/src/vless/vision_io.rs
 +++ b/crates/proxy/src/vless/vision_io.rs
-@@ -1,17 +1,101 @@
+@@ -1,16 +1,100 @@
 +use std::io;
 +use std::pin::Pin;
 +use std::task::{Context, Poll};
@@ -3776,7 +3776,6 @@ index 155d7d71b1c0091616cb51585aa33075dbb85144..1cb51d187ef168d10a9e9fdbf28af586
 +
  pub(crate) trait VisionRead: AsyncRead + Send + Unpin + 'static {
      fn raw_read(&mut self) -> &mut (dyn AsyncRead + Send + Unpin);
-     fn has_pending_plaintext(&mut self) -> bool;
      fn drain_plaintext(&mut self, out: &mut Vec<u8>);
      fn at_record_boundary(&self) -> bool;
 +    /// Some only when the underlying read half is a bare `TcpRead` at a record boundary with no buffered plaintext.
@@ -3808,7 +3807,7 @@ index 155d7d71b1c0091616cb51585aa33075dbb85144..1cb51d187ef168d10a9e9fdbf28af586
  }
  
  impl VisionRead for TlsRead {
-@@ -27,12 +111,24 @@ impl VisionRead for TlsRead {
+@@ -23,12 +107,24 @@ impl VisionRead for TlsRead {
      fn at_record_boundary(&self) -> bool {
          self.at_record_boundary()
      }
@@ -3846,7 +3845,7 @@ index a33828ac9c5a9e614c9d52908783940f567e938d..f85e1b72ac53f407ff19fb53a143c982
          mesh: None,
      }
 diff --git a/crates/quic/src/socket.rs b/crates/quic/src/socket.rs
-index aabf789dd50710efba145dd3a65bea712ef54bd5..001d8622820177f6da3021a8ab15f5f511f7fdd4 100644
+index 46fa10479e075b8cf6594a8c3ee7ebfbf89c48c9..dd7e75b84740ae7977e26fcf3685bef5c72cd031 100644
 --- a/crates/quic/src/socket.rs
 +++ b/crates/quic/src/socket.rs
 @@ -46,6 +46,7 @@ struct HopSockets {
@@ -3901,7 +3900,7 @@ index aabf789dd50710efba145dd3a65bea712ef54bd5..001d8622820177f6da3021a8ab15f5f5
                  let mut to = wanted;
                  to.set_port(state.port);
                  (state.current.clone(), to)
-@@ -805,15 +825,17 @@ mod tests {
+@@ -811,15 +831,17 @@ mod tests {
          .await
          .expect("socket writable poll timed out")
          .unwrap();
@@ -3928,7 +3927,7 @@ index aabf789dd50710efba145dd3a65bea712ef54bd5..001d8622820177f6da3021a8ab15f5f5
      }
  
      async fn send(socket: &Arc<WrappedSocket>, to: SocketAddr, data: &[u8]) {
-@@ -911,6 +933,47 @@ mod tests {
+@@ -917,6 +939,47 @@ mod tests {
          assert_eq!(source.port(), base.port());
      }
  
@@ -3976,7 +3975,7 @@ index aabf789dd50710efba145dd3a65bea712ef54bd5..001d8622820177f6da3021a8ab15f5f5
      #[tokio::test(start_paused = true)]
      async fn hop_skips_when_socket_opener_fails() {
          let net = TestNet::new();
-@@ -1136,6 +1199,7 @@ mod tests {
+@@ -1142,6 +1205,7 @@ mod tests {
              Some((base.port(), hop, Some(opener))),
              &concord_common::Tasks::current(Default::default(), Default::default()),
          );
@@ -3984,7 +3983,7 @@ index aabf789dd50710efba145dd3a65bea712ef54bd5..001d8622820177f6da3021a8ab15f5f5
          advance_hop(period).await;
          assert_eq!(socket.local_addr().unwrap(), curr.local_addr().unwrap());
  
-@@ -1182,6 +1246,7 @@ mod tests {
+@@ -1188,6 +1252,7 @@ mod tests {
              Some((base.port(), hop, Some(opener))),
              &concord_common::Tasks::current(Default::default(), Default::default()),
          );
@@ -3992,7 +3991,7 @@ index aabf789dd50710efba145dd3a65bea712ef54bd5..001d8622820177f6da3021a8ab15f5f5
          advance_hop(period).await;
  
          prev.push_error(io::ErrorKind::ConnectionReset);
-@@ -1260,8 +1325,10 @@ mod tests {
+@@ -1266,8 +1331,10 @@ mod tests {
          assert_eq!(sock2.poller_creates(), 0);
          assert_eq!(gone0.try_recv(), Err(TryRecvError::Empty));
  
@@ -4004,7 +4003,7 @@ index aabf789dd50710efba145dd3a65bea712ef54bd5..001d8622820177f6da3021a8ab15f5f5
          assert_eq!(
              gone0.try_recv(),
 diff --git a/crates/tls/src/record/halves.rs b/crates/tls/src/record/halves.rs
-index bdbc008c7a391aeb5ea493852c3b9dda7f6b5cc5..dd13c187db92802da402bf052649b9005dfdc1ba 100644
+index 65cf729b6d25ef5b056dc5b7bf0f99233066964f..7240510445a46c7636c581c24bb006c829883629 100644
 --- a/crates/tls/src/record/halves.rs
 +++ b/crates/tls/src/record/halves.rs
 @@ -2,10 +2,11 @@ use std::io::{self, IoSlice};
@@ -4027,7 +4026,7 @@ index bdbc008c7a391aeb5ea493852c3b9dda7f6b5cc5..dd13c187db92802da402bf052649b900
  
 +    /// The underlying TCP socket when the reader is idle at a record boundary.
 +    pub fn raw_tcp(&self) -> Option<&TcpStream> {
-+        if self.at_record_boundary() && !self.has_pending_plaintext() {
++        if self.at_record_boundary() && !self.recv.has_plaintext() {
 +            self.io.get_ref().socket()
 +        } else {
 +            None
@@ -4050,7 +4049,7 @@ index bdbc008c7a391aeb5ea493852c3b9dda7f6b5cc5..dd13c187db92802da402bf052649b900
      pub fn at_record_boundary(&self) -> bool {
          self.io.at_record_boundary() && self.recv.at_boundary()
      }
-@@ -48,14 +71,31 @@ impl AsyncRead for TlsRead {
+@@ -44,14 +67,31 @@ impl AsyncRead for TlsRead {
  
  /// The write half of a connection on the record layer.
  pub struct TlsWrite {
@@ -4859,7 +4858,7 @@ index c1ee922c477f64a42a9030aadb4bdf879785b32b..a0947b5e11ede4866d53e63cd47e3c19
              session: "session-1".into(),
              interval: Range::new(interval_ms, interval_ms),
 diff --git a/crates/transport/src/xhttp/transport.rs b/crates/transport/src/xhttp/transport.rs
-index 85512072cc9627ecb93effc57402d02f64cb9223..972e07619bbef13c9d306db44df4bb7993c5b15d 100644
+index 40743ba9479186bbf95600494a5c47edb1fac094..4334b704ce7455153b6c6ef14466535f95acbb5f 100644
 --- a/crates/transport/src/xhttp/transport.rs
 +++ b/crates/transport/src/xhttp/transport.rs
 @@ -282,7 +282,7 @@ impl Entry {
@@ -4946,20 +4945,20 @@ index 85512072cc9627ecb93effc57402d02f64cb9223..972e07619bbef13c9d306db44df4bb79
          }
      }
 diff --git a/crates/tunnel/src/sniff/dispatcher.rs b/crates/tunnel/src/sniff/dispatcher.rs
-index b5b67394cb166489f94cf1e42362ebd13cf517ec..5b900f6983a76c0ee9e8a927a545ad753b7be4b1 100644
+index ef97646a1f16c4620b29eebe07a16f53cf3ec96a..b5e8e4d2d4094db45fe169b35e7992cea2285e99 100644
 --- a/crates/tunnel/src/sniff/dispatcher.rs
 +++ b/crates/tunnel/src/sniff/dispatcher.rs
-@@ -411,6 +411,10 @@ impl Dispatcher {
-         })
+@@ -468,6 +468,10 @@ impl Dispatcher {
+             .then_some(QuicPlan(configured))
      }
  
 +    pub(crate) fn force_dns_mapping(&self) -> bool {
 +        self.policy.force_dns_mapping
 +    }
 +
-     fn skip_list(&self) -> std::sync::MutexGuard<'_, SkipList> {
-         lock(&self.skip_list)
-     }
+     async fn sniff_domain<S: AsyncRead + Unpin>(
+         &self,
+         stream: &mut S,
 diff --git a/crates/tunnel/src/udp/batch.rs b/crates/tunnel/src/udp/batch.rs
 index 6ff9e2a98ee667b52ffc9fe7ab9a48f5922a1142..67552a005fb16392c32023a411b899ff748025cd 100644
 --- a/crates/tunnel/src/udp/batch.rs
@@ -4984,7 +4983,7 @@ index 6ff9e2a98ee667b52ffc9fe7ab9a48f5922a1142..67552a005fb16392c32023a411b899ff
              let (now, forgotten) = (batch.open, batch.forgotten);
              (flow, RoundLease { now, forgotten })
 diff --git a/crates/tunnel/src/udp/mod.rs b/crates/tunnel/src/udp/mod.rs
-index 78618ea84af6046e2b62545a472501ad6619a2d9..ffa8fbfb58855f1097bea6cab59373c56cbb03d9 100644
+index 273429a8160e41beeecb53b776aaf69f8c039490..4f9c6a049389b777f9b5b2423771bb11ec14c892 100644
 --- a/crates/tunnel/src/udp/mod.rs
 +++ b/crates/tunnel/src/udp/mod.rs
 @@ -75,8 +75,16 @@ fn nat_src(src: SocketAddr, conn: u64) -> SocketAddr {
@@ -5026,8 +5025,8 @@ index 78618ea84af6046e2b62545a472501ad6619a2d9..ffa8fbfb58855f1097bea6cab59373c5
      /// Set only for a protocol whose session is bound to one destination.
      dst: Option<Address>,
  }
-@@ -513,12 +525,33 @@ pub(crate) mod tests {
-     pub(crate) mod lifecycle;
+@@ -514,12 +526,33 @@ pub(crate) mod tests {
+     mod protocol;
      mod quic_block;
  
 +    #[test]
@@ -5060,7 +5059,7 @@ index 78618ea84af6046e2b62545a472501ad6619a2d9..ffa8fbfb58855f1097bea6cab59373c5
              src: nat_src(source(), 7),
              conn: 7,
              dst: target(),
-@@ -898,6 +931,8 @@ pub(crate) mod tests {
+@@ -899,6 +932,8 @@ pub(crate) mod tests {
              0,
          ));
          let key = SessionKey {
@@ -5069,7 +5068,7 @@ index 78618ea84af6046e2b62545a472501ad6619a2d9..ffa8fbfb58855f1097bea6cab59373c5
              src: source(),
              conn: 0,
              outbound: Arc::as_ptr(leaf).cast::<()>() as usize,
-@@ -925,6 +960,7 @@ pub(crate) mod tests {
+@@ -926,6 +961,7 @@ pub(crate) mod tests {
              .slots
              .insert(key, SessionSlot::Ready(session.clone()));
          let id = FlowId {
@@ -5077,7 +5076,7 @@ index 78618ea84af6046e2b62545a472501ad6619a2d9..ffa8fbfb58855f1097bea6cab59373c5
              src: source(),
              conn: 0,
              dst: target(),
-@@ -955,6 +991,7 @@ pub(crate) mod tests {
+@@ -956,6 +992,7 @@ pub(crate) mod tests {
          let nat = &tunnel.inner().nat;
          for port in 1..=5 {
              let id = FlowId {
@@ -5085,7 +5084,7 @@ index 78618ea84af6046e2b62545a472501ad6619a2d9..ffa8fbfb58855f1097bea6cab59373c5
                  src: SocketAddr::from(([10, 0, 0, 2], port)),
                  conn: 0,
                  dst: target(),
-@@ -970,6 +1007,7 @@ pub(crate) mod tests {
+@@ -971,6 +1008,7 @@ pub(crate) mod tests {
          let flows: Vec<_> = (1..=3)
              .map(|port| {
                  let id = FlowId {
@@ -5093,7 +5092,7 @@ index 78618ea84af6046e2b62545a472501ad6619a2d9..ffa8fbfb58855f1097bea6cab59373c5
                      src: SocketAddr::from(([10, 0, 0, 2], port)),
                      conn: 0,
                      dst: target(),
-@@ -990,6 +1028,7 @@ pub(crate) mod tests {
+@@ -991,6 +1029,7 @@ pub(crate) mod tests {
  
      fn ready_flow(session: &Arc<Session>) -> Arc<Flow> {
          let id = FlowId {
@@ -5101,7 +5100,7 @@ index 78618ea84af6046e2b62545a472501ad6619a2d9..ffa8fbfb58855f1097bea6cab59373c5
              src: source(),
              conn: 0,
              dst: target(),
-@@ -1186,6 +1225,7 @@ pub(crate) mod tests {
+@@ -1187,6 +1226,7 @@ pub(crate) mod tests {
          let session = session(&inner, wire, client.clone());
          tokio::time::advance(Duration::from_secs(42)).await;
          let id = FlowId {
@@ -5109,7 +5108,7 @@ index 78618ea84af6046e2b62545a472501ad6619a2d9..ffa8fbfb58855f1097bea6cab59373c5
              src: source(),
              conn: 0,
              dst: target(),
-@@ -1814,44 +1854,45 @@ pub(crate) mod tests {
+@@ -1815,44 +1855,45 @@ pub(crate) mod tests {
          let (_tunnel, inner) = inner();
          let session = session(&inner, batching(), Arc::default());
          let id = FlowId {
@@ -5164,7 +5163,7 @@ index 78618ea84af6046e2b62545a472501ad6619a2d9..ffa8fbfb58855f1097bea6cab59373c5
              "a new round starts empty"
          );
      }
-@@ -1866,17 +1907,18 @@ pub(crate) mod tests {
+@@ -1867,17 +1908,18 @@ pub(crate) mod tests {
          });
          let session = session(&inner, wire, Arc::default());
          let id = FlowId {
@@ -5186,10 +5185,10 @@ index 78618ea84af6046e2b62545a472501ad6619a2d9..ffa8fbfb58855f1097bea6cab59373c5
  
      fn adopted(payloads: &[Vec<u8>]) -> (Tunnel, Arc<Inner>, Arc<Session>, Arc<dyn ReplySource>) {
 diff --git a/crates/tunnel/src/udp/nat.rs b/crates/tunnel/src/udp/nat.rs
-index 40649c45fa4fae8d3ee598dea3c68c2febd0e329..fee0aed87e707594b25eda00cb9b499ea4f44077 100644
+index 1d347f792ae9ba187f527b46c904da49818a8e65..364b9f7c659f307205c8f910f1b483af579240a4 100644
 --- a/crates/tunnel/src/udp/nat.rs
 +++ b/crates/tunnel/src/udp/nat.rs
-@@ -297,7 +297,8 @@ pub(super) fn handle_scoped(
+@@ -298,7 +298,8 @@ pub(super) fn handle_scoped(
      if !inner.handles(flow.inbound.kind) {
          return;
      }
@@ -5199,27 +5198,23 @@ index 40649c45fa4fae8d3ee598dea3c68c2febd0e329..fee0aed87e707594b25eda00cb9b499e
      let (id, known) = match cached {
          Some(cached) => cached,
          None => {
-@@ -360,11 +361,17 @@ fn prepare_flow_state(runtime: &Runtime, meta: FlowMeta) -> Option<(FlowState, O
-         );
-         return None;
-     }
--    if let Err(err) = pre_handle(&mut state.clone(), &runtime.dns) {
-+    let mut handled = state.clone();
-+    if let Err(err) = pre_handle(&mut handled, &runtime.dns) {
+@@ -366,7 +367,13 @@ fn prepare_flow_state(runtime: &Runtime, meta: FlowMeta) -> Option<(FlowState, O
          tracing::debug!("[Metadata PreHandle] error: {err}");
          return None;
      }
- 
+-    if runtime.wants_module_name(&known) {
++    let wants_module_name = runtime.wants_module_name(&known);
 +    if runtime.sniffer.force_dns_mapping()
-+        && handled.dns_mode == Some(concord_common::DnsMode::RedirHost)
++        && known.dns_mode == Some(concord_common::DnsMode::RedirHost)
 +    {
-+        state = handled;
++        state = known;
 +    }
-     let plan = runtime
-         .sniffer
-         .enabled()
++    if wants_module_name {
+         state.module_name = ModuleName::Wanted;
+     }
+ 
 diff --git a/crates/tunnel/src/udp/recv.rs b/crates/tunnel/src/udp/recv.rs
-index b21e534fd1d3d773b0a8f86cb55c0e3553203d66..9ee9053b7f8f90625f602d2c3efc5c66b76ab758 100644
+index 947876b2c69dacbe2e10f22379c394bfafe382d8..ad034893eae7a10122a2de09b9c1593d3ec8e600 100644
 --- a/crates/tunnel/src/udp/recv.rs
 +++ b/crates/tunnel/src/udp/recv.rs
 @@ -217,6 +217,7 @@ fn delivered(session: &Session, result: io::Result<()>) -> bool {
@@ -5286,7 +5281,7 @@ index 4cbddd70a2e86ff79cb83abf3155ba0eddd977ca..78abfdf523a749a9403ff99f6ecdd326
      let guard = loop {
          let wait = match inner.nat.slots.entry(key.clone()) {
 diff --git a/crates/tunnel/src/udp/tests/alloc.rs b/crates/tunnel/src/udp/tests/alloc.rs
-index 125d741ca89616c96fccaa6f35441ffe19bb27bc..34b873f3e62802b958eba1daa84758f38a52668c 100644
+index 39b92379f17a5a398ce3cdfe9c74819df74b3ba9..1726672650ec1e1aae433e9590ff1fd83edafb3d 100644
 --- a/crates/tunnel/src/udp/tests/alloc.rs
 +++ b/crates/tunnel/src/udp/tests/alloc.rs
 @@ -223,6 +223,7 @@ fn established(
@@ -5330,7 +5325,7 @@ index 069268eb072751850d7213b0cd0d26afe546cf15..370ee8dfd6231dd3523ea95bfb49eccb
              conn: 0,
              dst: Address::Socket(SocketAddr::new([1, 1, 1, 1].into(), port)),
 diff --git a/crates/tunnel/src/udp/tests/lifecycle.rs b/crates/tunnel/src/udp/tests/lifecycle.rs
-index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b8d939f1b 100644
+index d6c186f5b7ca02a3f44037a098ba56af075e3723..8eb94b2f915443bb7bdd53ba59814ca39816db0b 100644
 --- a/crates/tunnel/src/udp/tests/lifecycle.rs
 +++ b/crates/tunnel/src/udp/tests/lifecycle.rs
 @@ -142,6 +142,7 @@ async fn forwarded_udp_case(at: Withdrawal) {
@@ -5341,7 +5336,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
              src: source(),
              conn: 0,
              dst: dst.clone(),
-@@ -1196,6 +1197,7 @@ fn test_runtime_built(
+@@ -1199,6 +1200,7 @@ fn test_runtime_built(
                  events: Arc::new(NullSink),
                  sock_opts: SockOpts::default(),
                  tcp_concurrent: false,
@@ -5349,7 +5344,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
                  ipv6: true,
                  mesh: mesh.clone(),
              }),
-@@ -1441,6 +1443,7 @@ async fn stale_flow_detach_leaves_replacement_flow_on_same_session() {
+@@ -1444,6 +1446,7 @@ async fn stale_flow_detach_leaves_replacement_flow_on_same_session() {
      let (_tunnel, inner) = inner();
      let shared = session(&inner, Arc::default(), Arc::default());
      let id = FlowId {
@@ -5357,7 +5352,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
          src: source(),
          conn: 0,
          dst: Address::Socket("9.9.9.9:53".parse().unwrap()),
-@@ -1610,6 +1613,7 @@ async fn datagrams_waiting_on_a_wire_that_keeps_one_waker_all_leave() {
+@@ -1613,6 +1616,7 @@ async fn datagrams_waiting_on_a_wire_that_keeps_one_waker_all_leave() {
      let mut flushes = Vec::new();
      for (port, payload) in [(53, b"first".as_slice()), (54, b"second".as_slice())] {
          let id = FlowId {
@@ -5365,7 +5360,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
              src: source(),
              conn: 0,
              dst: Address::Socket(SocketAddr::from(([9, 9, 9, 9], port))),
-@@ -1669,6 +1673,7 @@ async fn closing_the_session_or_its_association_drops_a_waiting_first_datagram()
+@@ -1672,6 +1676,7 @@ async fn closing_the_session_or_its_association_drops_a_waiting_first_datagram()
          };
          let (session, _) = session_for(&inner, &runtime, &spec).await.unwrap();
          let id = FlowId {
@@ -5373,7 +5368,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
              src: source(),
              conn: 0,
              dst: target(),
-@@ -1703,6 +1708,7 @@ async fn evicted_flow_with_a_waiting_datagram_detaches_and_lets_replacement_bind
+@@ -1706,6 +1711,7 @@ async fn evicted_flow_with_a_waiting_datagram_detaches_and_lets_replacement_bind
      let reply: Arc<dyn UdpReply> = Arc::new(Client::default());
      let dst = Address::Socket("9.9.9.9:53".parse().unwrap());
      let id = FlowId {
@@ -5381,7 +5376,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
          src: source(),
          conn: 0,
          dst: dst.clone(),
-@@ -1795,6 +1801,7 @@ async fn evicted_flow_with_a_waiting_datagram_detaches_and_lets_replacement_bind
+@@ -1798,6 +1804,7 @@ async fn evicted_flow_with_a_waiting_datagram_detaches_and_lets_replacement_bind
      // Part 2: Deterministic mid-handoff window — A's phase was retired inside the NAT lock
      // but `finish_retire` has not detached Weak(A) from `session.flows` yet; B must still bind.
      let id2 = FlowId {
@@ -5389,7 +5384,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
          src: source(),
          conn: 0,
          dst: Address::Socket("8.8.8.8:53".parse().unwrap()),
-@@ -1832,6 +1839,7 @@ async fn retired_flow_cannot_clobber_reply_after_replacement_binds() {
+@@ -1835,6 +1842,7 @@ async fn retired_flow_cannot_clobber_reply_after_replacement_binds() {
      let target_a = Address::Socket("1.1.1.1:53".parse().unwrap());
      let target_b = Address::Socket("2.2.2.2:53".parse().unwrap());
      let id = FlowId {
@@ -5397,7 +5392,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
          src: source(),
          conn: 0,
          dst: origin.clone(),
-@@ -1939,6 +1947,7 @@ async fn deliver_via_stale_arc_after_retire_does_not_send() {
+@@ -1942,6 +1950,7 @@ async fn deliver_via_stale_arc_after_retire_does_not_send() {
      let shared = session(&inner, wire.clone(), Arc::default());
      let reply: Arc<dyn UdpReply> = Arc::new(Client::default());
      let id = FlowId {
@@ -5405,7 +5400,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
          src: source(),
          conn: 0,
          dst: Address::Socket("9.9.9.9:53".parse().unwrap()),
-@@ -1973,6 +1982,7 @@ async fn dropping_old_session_leaves_replacement_flow_in_nat_table() {
+@@ -1976,6 +1985,7 @@ async fn dropping_old_session_leaves_replacement_flow_in_nat_table() {
      let (_tunnel, inner) = inner();
      let old = session(&inner, Arc::default(), Arc::default());
      let id = FlowId {
@@ -5413,7 +5408,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
          src: source(),
          conn: 0,
          dst: target(),
-@@ -2067,6 +2077,7 @@ async fn concurrent_session_for_racers_share_one_session_and_removal_leaves_repl
+@@ -2070,6 +2080,7 @@ async fn concurrent_session_for_racers_share_one_session_and_removal_leaves_repl
      assert_eq!(gate.dials.load(Ordering::SeqCst), 1);
  
      let id = FlowId {
@@ -5421,7 +5416,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
          src: source(),
          conn: 0,
          dst: dst.clone(),
-@@ -2131,6 +2142,7 @@ async fn stale_establish_success_and_retired_session_cannot_bind_or_overwrite()
+@@ -2134,6 +2145,7 @@ async fn stale_establish_success_and_retired_session_cannot_bind_or_overwrite()
      let (_tunnel, inner) = inner();
      let shared = session(&inner, Arc::default(), Arc::default());
      let id = FlowId {
@@ -5429,7 +5424,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
          src: source(),
          conn: 0,
          dst: Address::Socket("9.9.9.9:53".parse().unwrap()),
-@@ -2170,6 +2182,7 @@ async fn answered_flow_exact_fallback_and_multi_flow_read_only_owning_session()
+@@ -2173,6 +2185,7 @@ async fn answered_flow_exact_fallback_and_multi_flow_read_only_owning_session()
      let old = session(&inner, Arc::default(), Arc::default());
      let new = session(&inner, Arc::default(), Arc::default());
      let id = FlowId {
@@ -5437,7 +5432,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
          src: source(),
          conn: 0,
          dst: target(),
-@@ -2195,6 +2208,7 @@ async fn answered_flow_exact_fallback_and_multi_flow_read_only_owning_session()
+@@ -2198,6 +2211,7 @@ async fn answered_flow_exact_fallback_and_multi_flow_read_only_owning_session()
  
      // Once `new` owns two flows, an unmatched reply address must NOT fall back.
      let second_id = FlowId {
@@ -5445,7 +5440,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
          src: source(),
          conn: 0,
          dst: Address::Socket("9.9.9.9:53".parse().unwrap()),
-@@ -2213,6 +2227,7 @@ async fn concurrent_get_or_create_flow_merges_complementary_quic_fragments_plain
+@@ -2216,6 +2230,7 @@ async fn concurrent_get_or_create_flow_merges_complementary_quic_fragments_plain
      let dispatcher = Arc::new(quic_dispatcher());
      let reply: Arc<dyn UdpReply> = Arc::new(Client::default());
      let id = FlowId {
@@ -5453,7 +5448,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
          src: source(),
          conn: 0,
          dst: Address::Socket("192.0.2.1:443".parse().unwrap()),
-@@ -2271,11 +2286,13 @@ async fn concurrent_get_or_create_flow_merges_complementary_quic_fragments_plain
+@@ -2274,11 +2289,13 @@ async fn concurrent_get_or_create_flow_merges_complementary_quic_fragments_plain
  async fn full_plain_table_existing_caller_does_not_evict() {
      let (_tunnel, inner) = inner();
      let existing_id = FlowId {
@@ -5467,7 +5462,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
          src: SocketAddr::from(([10, 0, 1, 2], 2)),
          conn: 0,
          dst: target(),
-@@ -2288,6 +2305,7 @@ async fn full_plain_table_existing_caller_does_not_evict() {
+@@ -2291,6 +2308,7 @@ async fn full_plain_table_existing_caller_does_not_evict() {
          .get_or_create_flow(existing_id.clone(), pending_flow);
      for i in 2..MAX_FLOWS {
          let id = FlowId {
@@ -5475,7 +5470,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
              src: SocketAddr::from(([10, 1, (i >> 8) as u8, (i & 0xff) as u8], 1000)),
              conn: 0,
              dst: target(),
-@@ -2315,6 +2333,7 @@ async fn a_flow_routes_with_the_options_of_the_runtime_it_began_in() {
+@@ -2318,6 +2336,7 @@ async fn a_flow_routes_with_the_options_of_the_runtime_it_began_in() {
      let reply: Arc<dyn UdpReply> = Arc::new(Client::default());
      let dst = target();
      let id = FlowId {
@@ -5483,7 +5478,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
          src: source(),
          conn: 0,
          dst: dst.clone(),
-@@ -2359,6 +2378,7 @@ async fn close_all_after_admission_before_first_poll_blocks_establish() {
+@@ -2362,6 +2381,7 @@ async fn close_all_after_admission_before_first_poll_blocks_establish() {
      let reply: Arc<dyn UdpReply> = Arc::new(Client::default());
      let dst = target();
      let id = FlowId {
@@ -5491,7 +5486,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
          src: source(),
          conn: 0,
          dst: dst.clone(),
-@@ -2687,6 +2707,7 @@ async fn plain_session_early_receive_exit_does_not_publish_dead_slot() {
+@@ -2690,6 +2710,7 @@ async fn plain_session_early_receive_exit_does_not_publish_dead_slot() {
      assert_eq!(sink.requests.load(Ordering::SeqCst), 2);
      assert!(!healthy.closed.load(Ordering::SeqCst));
      let id = FlowId {
@@ -5499,7 +5494,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
          src: source(),
          conn: 0,
          dst: dst.clone(),
-@@ -2759,6 +2780,7 @@ async fn each_flow_idles_by_its_port_and_their_session_by_the_longest() {
+@@ -2762,6 +2783,7 @@ async fn each_flow_idles_by_its_port_and_their_session_by_the_longest() {
      assert_eq!(lock(&wire.sent).len(), 2);
      let held = |dst: &Address| {
          inner.nat.flows.contains_key(&FlowId {
@@ -5507,7 +5502,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
              src: source(),
              conn: 0,
              dst: dst.clone(),
-@@ -2788,6 +2810,7 @@ fn the_scanner_runs_on_its_bound_handle_outside_a_runtime() {
+@@ -2791,6 +2813,7 @@ fn the_scanner_runs_on_its_bound_handle_outside_a_runtime() {
      let inner = tunnel.inner().clone();
  
      let id = FlowId {
@@ -5515,7 +5510,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
          src: source(),
          conn: 0,
          dst: target(),
-@@ -2832,6 +2855,7 @@ async fn session_restore_entries_reclaim_on_flow_retire_and_promote_collisions()
+@@ -2835,6 +2858,7 @@ async fn session_restore_entries_reclaim_on_flow_retire_and_promote_collisions()
          let origin = Address::Socket(SocketAddr::from(([198, 18, 0, i], 443)));
          let real = Address::Socket(SocketAddr::from(([93, 184, 216, i], 443)));
          let id = FlowId {
@@ -5523,7 +5518,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
              src: source(),
              conn: 0,
              dst: origin.clone(),
-@@ -2867,6 +2891,7 @@ async fn session_restore_entries_reclaim_on_flow_retire_and_promote_collisions()
+@@ -2870,6 +2894,7 @@ async fn session_restore_entries_reclaim_on_flow_retire_and_promote_collisions()
      let fake_b = [198, 18, 1, 2];
      let bind_one = |origin_ip: [u8; 4], port: u16| {
          let id = FlowId {
@@ -5531,7 +5526,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
              src: source(),
              conn: 0,
              dst: Address::Socket(SocketAddr::from((origin_ip, port))),
-@@ -3886,6 +3911,7 @@ async fn a_lookup_and_the_session_after_it_share_one_deadline() {
+@@ -3888,6 +3913,7 @@ async fn a_lookup_and_the_session_after_it_share_one_deadline() {
      let runtime = test_runtime(&tunnel, &inner, Arc::new(slow));
      let dst = Address::new("slow.test", 53);
      let id = FlowId {
@@ -5548,7 +5543,7 @@ index 9b064dffea35a06518db4295a79e4c1f94207e2f..492bf774ae8ba33907f7db78aaffd46b
          conn: 0,
          dst: Address::Socket("9.9.9.9:53".parse().unwrap()),
 diff --git a/docs/config.yaml b/docs/config.yaml
-index c916e31e6006e95bb1f7eaeb387e1c6e1d57d95f..6e2b653b4af38cd08346c1477ab397677da23d96 100644
+index 6a1b1ecaadce8b38111f6383ad76fe36db002f6a..8a7d68bd20ee2969c8f7da39ce11758eed856b2e 100644
 --- a/docs/config.yaml
 +++ b/docs/config.yaml
 @@ -78,6 +78,10 @@ unified-delay: false
@@ -5574,10 +5569,10 @@ index c916e31e6006e95bb1f7eaeb387e1c6e1d57d95f..6e2b653b4af38cd08346c1477ab39767
  # --- Dashboard: used by `concord run`; an app that embeds Concord has its own way in ---
  
 diff --git a/schema/api.json b/schema/api.json
-index bb7e64c2b07a9fd888074134e5a0b28557528bd2..6d5a19aecb2aa3db721da06ad30230c7043cae0e 100644
+index 729ab586746498de5b67489f33296d0a19b376e4..fd04934d815c736c526bc4ed397d90e0aedc7ea6 100644
 --- a/schema/api.json
 +++ b/schema/api.json
-@@ -2571,7 +2571,10 @@
+@@ -2582,7 +2582,10 @@
        "type": "object",
        "properties": {
          "enable": {
@@ -5589,7 +5584,7 @@ index bb7e64c2b07a9fd888074134e5a0b28557528bd2..6d5a19aecb2aa3db721da06ad30230c7
          },
          "device": {
            "type": [
-@@ -2585,10 +2588,7 @@
+@@ -2596,10 +2599,7 @@
              "null"
            ]
          }
@@ -5602,7 +5597,7 @@ index bb7e64c2b07a9fd888074134e5a0b28557528bd2..6d5a19aecb2aa3db721da06ad30230c7
      "FindProcessMode": {
        "type": "string",
 diff --git a/schema/config-schema.json b/schema/config-schema.json
-index 5df614b6af3de9ca33e94d8401fd1960f4095760..dde994858672277f0a12cfea89287ae2416aa64e 100644
+index d3c394aaae114bc2dd07bdd463095b308c9a6fa9..244b41db291d05c719a7c1f55f00f47525e4d4f3 100644
 --- a/schema/config-schema.json
 +++ b/schema/config-schema.json
 @@ -13,6 +13,7 @@
@@ -5630,7 +5625,7 @@ index 5df614b6af3de9ca33e94d8401fd1960f4095760..dde994858672277f0a12cfea89287ae2
        "geosite-matcher"
      ],
 diff --git a/tools/bench/src/stream.rs b/tools/bench/src/stream.rs
-index 963920e7bd4f59ad27041f4909a788fda317fdfb..ebc71a3df0c980f45054484f5c05c2c7efec572a 100644
+index e58ebac12b0927d49266d3bb4916dd2745806a9e..097a76ce33fc219bf788cd688627c086e694a198 100644
 --- a/tools/bench/src/stream.rs
 +++ b/tools/bench/src/stream.rs
 @@ -58,7 +58,7 @@ struct Flows {
@@ -5684,10 +5679,10 @@ index 963920e7bd4f59ad27041f4909a788fda317fdfb..ebc71a3df0c980f45054484f5c05c2c7
      }
  }
 diff --git a/vendor/PATCHES.md b/vendor/PATCHES.md
-index 20d9b6060d33f63478333c114b64d12c565ab5bc..8db0c4162c8957aad29255db92f2c2dcf3089765 100644
+index 78203b1a11fbad48145d3da76da40753b957b449..0740504f03f4d5925bfea6b02efc74ca7719bdf1 100644
 --- a/vendor/PATCHES.md
 +++ b/vendor/PATCHES.md
-@@ -1081,9 +1081,9 @@ The package archive checksum is `b52fd3255258d26fac7264ab5a76b53c13367136dc011d3
+@@ -1091,9 +1091,9 @@ The package archive checksum is `b52fd3255258d26fac7264ab5a76b53c13367136dc011d3
      extra `epoll_ctl` and still wakes a peer worker whenever >=2 local tasks are runnable.
    - Unit tests (`concord_tests` in `worker.rs`, with `Idle::is_searching_any` test helper in `idle.rs`, plus workspace
      stable-API regressions in `crates/platform/tests/tokio_scheduler.rs`) reproduce all three bugs before the fixes
@@ -5700,7 +5695,7 @@ index 20d9b6060d33f63478333c114b64d12c565ab5bc..8db0c4162c8957aad29255db92f2c2dc
      Tokio's upstream `rt_metrics`, `rt_threaded`, `rt_unstable_metrics`, and `rt_unstable_eager_driver_handoff` suites
      were also verified against the full upstream package before trimming `tests/`.
  - `src/runtime/driver.rs`, `src/runtime/mod.rs`, `src/runtime/time/entry.rs`, `src/runtime/time/mod.rs`, `src/runtime/time/source.rs`, `src/runtime/time/tests/mod.rs`, `src/runtime/time/wheel/level.rs`, `src/runtime/time/wheel/mod.rs`, `src/time/sleep.rs`, `src/util/linked_list.rs`:
-@@ -1360,3 +1360,9 @@ The package archive checksum is `8b2e732c8d91a74731663ac8479ab505042fbf547b9a207
+@@ -1370,3 +1370,9 @@ The package archive checksum is `8b2e732c8d91a74731663ac8479ab505042fbf547b9a207
  - `src/lib.rs`: `SendStream` and `BidiStream` implement `poll_acked` through `quinn::SendStream::poll_acked`, a
    peer's STOP_SENDING becoming `StreamTerminated` and a lost connection its connection error. Withdraw with the h3
    change.

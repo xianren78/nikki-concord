@@ -1,22 +1,22 @@
 diff --git a/.agents/architecture.md b/.agents/architecture.md
-index 00b8119393011710d3419107f5f413b113bc05cf..bb3838ee8de4cc8cf08067a8184367336409fd22 100644
+index 24bb3d58fdd62b28e5512a9b0b50df10e8637c73..9a7d89f94f4d85ffb3c51dc826380d4c65690044 100644
 --- a/.agents/architecture.md
 +++ b/.agents/architecture.md
-@@ -206,8 +206,10 @@ trade-offs against sing-tun's engine goroutine are under "TUN driver scheduling"
+@@ -210,8 +210,10 @@ for and never frees it, so `tun/src/device/gate.rs` holds packets back there by
  ## Engine And Control Plane
  
  `concord-engine` owns home, platform, the event hub, `ConnTable`, selections, route counters, options, listeners and
 -the current runtime. An apply is serialized: load the profile, compile the route program, build the runtime, swap it,
--then reconcile listeners, TUN and DNS; providers load afterwards and report `loaded`. A rejected profile falls back to
+-then reconcile listeners, TUN and DNS; providers load afterwards and report `loaded`. What runs after a rejected profile
 +the current runtime. An apply is serialized: load the profile, compile the route program and build the runtime.
 +A live profile reload reserves changed listeners and starts a required replacement TUN before publication.
 +Session resets for TUN interface detection run after the new runtime is installed. Providers load afterwards
-+and report `loaded`. A rejected initial profile falls back to
- the built-in empty config and says so, except that a core running its own profile keeps the config it runs.
++and report `loaded`. What runs after a rejected profile
+ is in `docs/compatibility.md` (How Unsupported Input Is Handled).
  Background tasks belong to the engine's `TaskTracker` and are awaited on shutdown, up to a bound. Every other crate
  registers its tasks there through `concord_common::Tasks`. A config's
 diff --git a/Cargo.lock b/Cargo.lock
-index 52cd48f7f170e57cf17062bc2b63fc9a8243727d..32798e4908811221b7f2c8c3de6a8672d86b90b3 100644
+index 58147f1f8e1fba6222458270a49f456aab785f36..706b8f92f4578b7a2e02295b53e04a192837cf29 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -596,7 +596,7 @@ dependencies = [
@@ -57,7 +57,7 @@ index 52cd48f7f170e57cf17062bc2b63fc9a8243727d..32798e4908811221b7f2c8c3de6a8672
  ]
  
  [[package]]
-@@ -1892,6 +1900,15 @@ version = "0.4.2"
+@@ -1898,6 +1906,15 @@ version = "0.4.2"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
  
@@ -73,7 +73,7 @@ index 52cd48f7f170e57cf17062bc2b63fc9a8243727d..32798e4908811221b7f2c8c3de6a8672
  [[package]]
  name = "convert_case"
  version = "0.10.0"
-@@ -2734,6 +2751,7 @@ checksum = "6e634e2e0ebac1ee034020da1ca582e17ffe4e0f5e985823721e168928136dcb"
+@@ -2743,6 +2760,7 @@ checksum = "6e634e2e0ebac1ee034020da1ca582e17ffe4e0f5e985823721e168928136dcb"
  dependencies = [
   "crc32fast",
   "miniz_oxide",
@@ -81,7 +81,7 @@ index 52cd48f7f170e57cf17062bc2b63fc9a8243727d..32798e4908811221b7f2c8c3de6a8672
  ]
  
  [[package]]
-@@ -3061,7 +3079,7 @@ dependencies = [
+@@ -3070,7 +3088,7 @@ dependencies = [
   "blake2",
   "bytes",
   "chacha20poly1305",
@@ -90,7 +90,7 @@ index 52cd48f7f170e57cf17062bc2b63fc9a8243727d..32798e4908811221b7f2c8c3de6a8672
   "duplicate",
   "either",
   "eyre",
-@@ -6955,6 +6973,12 @@ dependencies = [
+@@ -7046,6 +7064,12 @@ dependencies = [
   "syn 2.0.119",
  ]
  
@@ -103,7 +103,7 @@ index 52cd48f7f170e57cf17062bc2b63fc9a8243727d..32798e4908811221b7f2c8c3de6a8672
  [[package]]
  name = "typenum"
  version = "1.20.1"
-@@ -7778,6 +7802,31 @@ dependencies = [
+@@ -7878,6 +7902,31 @@ dependencies = [
   "syn 3.0.9",
  ]
  
@@ -511,7 +511,7 @@ index 8f3e83eaa32fa09cce9f14a94b80c2340d52669b..4a6a8484f8639f8c2a327e600a41bd1c
                      auto_route: tun.auto_route,
                  }),
 diff --git a/crates/api/src/control/proxy.rs b/crates/api/src/control/proxy.rs
-index edb8d31f1e83523e17680b1f0341bd0c1a399641..22df4fc7485fe4316b4387835dcc11f8fe824a21 100644
+index 4c21f8471d0c88fb0b132b99babe3c5cdd312d54..f313819cb83af1c78ac04d76e15c98b6ae8da4e8 100644
 --- a/crates/api/src/control/proxy.rs
 +++ b/crates/api/src/control/proxy.rs
 @@ -27,10 +27,19 @@ impl Control {
@@ -2473,10 +2473,10 @@ index b2ff41216d02990b556ee5f76106aa0d533f7e5b..4bce09cc37c61ff8028999e620ece2ff
          if let Some(target) = target.as_mut() {
              is_numbered = target.pick(group, proxy).await?;
 diff --git a/crates/engine/src/engine/install.rs b/crates/engine/src/engine/install.rs
-index 52e9f9912b922c61bad8e1d3cda92752946139bc..444fe0f06c6e5cadc80038cb22a420e172eeb7fb 100644
+index d668f960b99d4ae7549c9530d434a054a4badc4c..88d455d9b91ea91c46105f2ad50bdbb4006c3cbd 100644
 --- a/crates/engine/src/engine/install.rs
 +++ b/crates/engine/src/engine/install.rs
-@@ -35,6 +35,7 @@ pub(super) struct Prepared {
+@@ -38,6 +38,7 @@ pub(super) struct Prepared {
      pub(super) selection_seq: Option<u64>,
      pub(super) host_credential: Option<String>,
      pub(super) on_committed: Option<OnCommitted>,
@@ -2484,7 +2484,7 @@ index 52e9f9912b922c61bad8e1d3cda92752946139bc..444fe0f06c6e5cadc80038cb22a420e1
  }
  
  struct Saved {
-@@ -43,6 +44,7 @@ struct Saved {
+@@ -46,6 +47,7 @@ struct Saved {
  }
  
  struct Steps {
@@ -2492,7 +2492,7 @@ index 52e9f9912b922c61bad8e1d3cda92752946139bc..444fe0f06c6e5cadc80038cb22a420e1
      mesh: concord_mesh::MeshPlan,
      watchdog: WatchdogPlan,
      /// Held until the config is announced, so no pick is saved onto the target it replaces.
-@@ -63,6 +65,7 @@ struct Live {
+@@ -66,6 +68,7 @@ struct Live {
      replaced: Option<Picks>,
      retiring: Option<CancellationToken>,
      mitm: PostCommitWork,
@@ -2500,7 +2500,7 @@ index 52e9f9912b922c61bad8e1d3cda92752946139bc..444fe0f06c6e5cadc80038cb22a420e1
  }
  
  impl Prepared {
-@@ -91,6 +94,14 @@ impl Prepared {
+@@ -94,6 +97,14 @@ impl Prepared {
              Some(held) => held,
              None => engine.config.target.clone().lock_owned().await,
          };
@@ -2515,7 +2515,7 @@ index 52e9f9912b922c61bad8e1d3cda92752946139bc..444fe0f06c6e5cadc80038cb22a420e1
          let (target, durable) = match std::mem::replace(&mut self.save, Save::Own(None)) {
              Save::Own(profile) => {
                  if let Some(bytes) = profile {
-@@ -111,6 +122,7 @@ impl Prepared {
+@@ -114,6 +125,7 @@ impl Prepared {
              }
          };
          Ok(Steps {
@@ -2523,7 +2523,7 @@ index 52e9f9912b922c61bad8e1d3cda92752946139bc..444fe0f06c6e5cadc80038cb22a420e1
              mesh,
              watchdog,
              accepted,
-@@ -163,6 +175,11 @@ impl Saved {
+@@ -166,6 +178,11 @@ impl Saved {
          }
          let replaced = std::mem::replace(&mut *steps.accepted, steps.target);
          engine.memory.start(steps.watchdog);
@@ -2535,7 +2535,7 @@ index 52e9f9912b922c61bad8e1d3cda92752946139bc..444fe0f06c6e5cadc80038cb22a420e1
          let Exclusive {
              applied, listeners, ..
          } = &mut *state;
-@@ -195,6 +212,7 @@ impl Saved {
+@@ -198,6 +215,7 @@ impl Saved {
              replaced: replaced.map(|target| target.picks()),
              retiring,
              mitm,
@@ -2543,7 +2543,7 @@ index 52e9f9912b922c61bad8e1d3cda92752946139bc..444fe0f06c6e5cadc80038cb22a420e1
          }
      }
  }
-@@ -215,7 +233,7 @@ impl Live {
+@@ -218,7 +236,7 @@ impl Live {
          // snapshot would hand out an address no file holds.
          let (address, mark) = (&applied.dns_listen, applied.dns_listen_mark);
          state.dns.sync(address, mark, &self.runtime).await;
@@ -2552,7 +2552,7 @@ index 52e9f9912b922c61bad8e1d3cda92752946139bc..444fe0f06c6e5cadc80038cb22a420e1
              engine.reconcile_tun(&mut state.tun, applied).await;
          }
          self.mitm.finish().await;
-@@ -306,7 +324,9 @@ impl Engine {
+@@ -309,7 +327,9 @@ impl Engine {
          if let Some(servers) = settings.system_dns.clone() {
              runtime.dns.set_system_servers(servers);
          }
@@ -2705,7 +2705,7 @@ index d570fa24b6ec3a6a5689e7ce8aca1202a1c49998..27c62d626f08900ba85c9cfc42bbd49a
                  tracing::info!("DNS server listening at: {address}");
                  self.server = Some(started);
 diff --git a/crates/engine/src/engine/proxies.rs b/crates/engine/src/engine/proxies.rs
-index 4eb58eb289e38ba343e4a08f8fdbd2a8b07ba9e4..907b259a0dae9cbb243d1766200b17a604504b7f 100644
+index 85b7e87f25fccb0626a47360418215c25c3d27d5..f6a90bfe45598366d815331b91282953a32b10bd 100644
 --- a/crates/engine/src/engine/proxies.rs
 +++ b/crates/engine/src/engine/proxies.rs
 @@ -64,6 +64,16 @@ impl Engine {
@@ -2738,7 +2738,7 @@ index 4eb58eb289e38ba343e4a08f8fdbd2a8b07ba9e4..907b259a0dae9cbb243d1766200b17a6
              .await??;
          let Picked {
 diff --git a/crates/engine/src/engine/setup.rs b/crates/engine/src/engine/setup.rs
-index ee90b536bad8a9b636cdfb4b671f831bba598fd9..3180d48506354d5b8011dec626d80e8fe3ed35fb 100644
+index 5f9ce2187743e29ac763352f712e80437f1d66f6..9ee938b3435186be3ee5e0ec74851b0c185f3276 100644
 --- a/crates/engine/src/engine/setup.rs
 +++ b/crates/engine/src/engine/setup.rs
 @@ -110,6 +110,53 @@ impl Engine {
@@ -2807,9 +2807,9 @@ index ee90b536bad8a9b636cdfb4b671f831bba598fd9..3180d48506354d5b8011dec626d80e8f
 +            next_tun.validate()?;
 +        }
          let controller = &applied.general.external_controller;
-         peer_ports::refuse_own_ports(applied, controller, state.listeners.system_proxy())?;
-         #[cfg(any(test, feature = "test-support"))]
-@@ -208,6 +262,7 @@ impl Engine {
+         let system_proxy = state.listeners.system_proxy();
+         let own_ports = peer_ports::refuse_own_ports(applied, controller, system_proxy)?;
+@@ -207,6 +261,7 @@ impl Engine {
              selection_seq: admission.selection_seq,
              host_credential,
              on_committed,
@@ -2818,7 +2818,7 @@ index ee90b536bad8a9b636cdfb4b671f831bba598fd9..3180d48506354d5b8011dec626d80e8f
          let replaced = self
              .hand_over(async move {
 diff --git a/crates/engine/src/engine/tests.rs b/crates/engine/src/engine/tests.rs
-index 3db7d60301c90d3c98071e557ef712ee8e93a540..4d7b3ebc6aec2fa881f3c8c17597bd4c0ca1ad6c 100644
+index 23607da1c7e1e255511c3e6c43aec9ea00e6f02c..2ffa8e088d756347e54818212bb13b784fc1d1fd 100644
 --- a/crates/engine/src/engine/tests.rs
 +++ b/crates/engine/src/engine/tests.rs
 @@ -3,7 +3,8 @@ use std::net::SocketAddr;
@@ -2831,7 +2831,7 @@ index 3db7d60301c90d3c98071e557ef712ee8e93a540..4d7b3ebc6aec2fa881f3c8c17597bd4c
  use concord_platform::NativePlatform;
  use concord_rules::{Behavior, Format};
  use concord_test_support::port_to_bind_later;
-@@ -861,6 +862,35 @@ async fn concurrent_reload_and_rule_stats_toggle_stay_in_step() {
+@@ -856,6 +857,35 @@ async fn concurrent_reload_and_rule_stats_toggle_stay_in_step() {
          assert_eq!(engine.rules()[1].hit_count, u64::from(expected_end));
      }
  
@@ -2867,7 +2867,7 @@ index 3db7d60301c90d3c98071e557ef712ee8e93a540..4d7b3ebc6aec2fa881f3c8c17597bd4c
      shuts_down_promptly(&engine).await;
  }
  
-@@ -3258,3 +3288,55 @@ async fn validating_nodes_reports_what_only_building_them_refuses() {
+@@ -3253,3 +3283,55 @@ async fn validating_nodes_reports_what_only_building_them_refuses() {
      assert_ne!(issues[3].message, issues[4].message);
      engine.shutdown().await;
  }
@@ -2924,7 +2924,7 @@ index 3db7d60301c90d3c98071e557ef712ee8e93a540..4d7b3ebc6aec2fa881f3c8c17597bd4c
 +    engine.shutdown().await;
 +}
 diff --git a/crates/engine/src/engine/tun.rs b/crates/engine/src/engine/tun.rs
-index ede82686bcb8d6723e9754b1937f33468822bafb..581eebbe3e0bcf24a5cf8f300132b87c42b74494 100644
+index 5e1858b5234f79a73f301b9a874bc2828027c422..cf6ea9c54075a3c6cc0fa2f7a8162d88ec8c8b0f 100644
 --- a/crates/engine/src/engine/tun.rs
 +++ b/crates/engine/src/engine/tun.rs
 @@ -16,7 +16,6 @@ use tokio_util::task::AbortOnDropHandle;
@@ -2935,7 +2935,7 @@ index ede82686bcb8d6723e9754b1937f33468822bafb..581eebbe3e0bcf24a5cf8f300132b87c
  use crate::error::Failure;
  use crate::faults::{Service, ServiceFault};
  use crate::tun::redirect::{self, RouteSets};
-@@ -60,6 +59,44 @@ impl DesiredTun {
+@@ -58,6 +57,44 @@ impl DesiredTun {
      }
  }
  
@@ -2950,7 +2950,7 @@ index ede82686bcb8d6723e9754b1937f33468822bafb..581eebbe3e0bcf24a5cf8f300132b87c
 +    pub(crate) fn of(applied: &Applied) -> Self {
 +        Self {
 +            config: applied.tun.clone(),
-+            ipv6: applied.general.ipv6 && host_has_ipv6(&concord_platform::interface_addrs()),
++            ipv6: applied.general.ipv6 && applied.host_ipv6,
 +            inet4: applied.tun_inet4,
 +        }
 +    }
@@ -2980,7 +2980,7 @@ index ede82686bcb8d6723e9754b1937f33468822bafb..581eebbe3e0bcf24a5cf8f300132b87c
  /// Every start registers its receipt before awaiting anything, and every close waits for it.
  pub(crate) struct TunDevice {
      status: Arc<Status>,
-@@ -92,7 +129,7 @@ impl TunDevice {
+@@ -90,7 +127,7 @@ impl TunDevice {
          self.stats.subscribe()
      }
  
@@ -2990,10 +2990,10 @@ index ede82686bcb8d6723e9754b1937f33468822bafb..581eebbe3e0bcf24a5cf8f300132b87c
              .as_ref()
              .is_some_and(|live| !live.runner.is_finished())
 diff --git a/crates/engine/src/engine/update.rs b/crates/engine/src/engine/update.rs
-index 898787b83264ca96b9af27322d93a76b7c67b336..aac08bd0357d9352996f71c8aaae5bbb79cbb9d1 100644
+index fc4b8735eceb724efc54eef9f4e4427c305261e4..ab57f5807bfdf6cb60ae5e005292b71f136427c9 100644
 --- a/crates/engine/src/engine/update.rs
 +++ b/crates/engine/src/engine/update.rs
-@@ -168,7 +168,29 @@ impl Engine {
+@@ -170,7 +170,29 @@ impl Engine {
          let mut next = applied.expect("checked before hand-over").clone();
          request.general.assign(&mut next.general, &mut next.tun);
          let system_proxy = state.listeners.system_proxy();
@@ -3016,15 +3016,15 @@ index 898787b83264ca96b9af27322d93a76b7c67b336..aac08bd0357d9352996f71c8aaae5bbb
 +            } else {
 +                Default::default()
 +            };
-+            self.save_update(&mut next, &request, system_proxy).await?;
++            let own_ports = self.save_update(&mut next, &request, system_proxy).await?;
 +            state.listeners.reserved = reserved.ports;
-+            Ok::<_, Failure>(())
++            Ok::<_, Failure>(own_ports)
 +        }
 +        .await;
-         if let Err(failure) = saved {
-             if let Some(on_committed) = on_committed {
-                 on_committed(Outcome::Failed(&failure));
-@@ -247,7 +269,7 @@ impl Engine {
+         let own_ports = match saved {
+             Ok(own_ports) => own_ports,
+             Err(failure) => {
+@@ -253,7 +275,7 @@ impl Engine {
          self.reconcile_listeners(&mut state.listeners, &mut state.tun, &next)
              .await;
          // The fault is the service's to report; what was asked for stays saved.
@@ -3135,10 +3135,10 @@ index d56133e8a110b24dcd6995c34c49f4f884d0e334..12651374a41ff5bf0b01f4e0ea5faca6
          self.status.services.tun()
      }
 diff --git a/crates/engine/src/tun.rs b/crates/engine/src/tun.rs
-index 2bb1a33529f8c97b2ab9e4b58360b5e57fbea3b4..0b940d4c2691676b1e462fc11204f84fab35b89b 100644
+index 72c4ed688a10af0bc4d051fd65afe1ca899f1949..e918c5d091c3348de67d82573152f85339bbc6c7 100644
 --- a/crates/engine/src/tun.rs
 +++ b/crates/engine/src/tun.rs
-@@ -366,7 +366,7 @@ impl Engine {
+@@ -362,7 +362,7 @@ impl Engine {
          });
          let request = GeneralPatch {
              tun: Some(TunPatch {
@@ -3147,7 +3147,7 @@ index 2bb1a33529f8c97b2ab9e4b58360b5e57fbea3b4..0b940d4c2691676b1e462fc11204f84f
                  device,
                  auto_route: None,
              }),
-@@ -385,7 +385,7 @@ impl Engine {
+@@ -381,7 +381,7 @@ impl Engine {
          let ticket = self.life_ticket()?;
          let request = GeneralPatch {
              tun: Some(TunPatch {
